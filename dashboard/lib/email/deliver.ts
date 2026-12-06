@@ -15,18 +15,20 @@ export const BATCH_SIZE: Record<ProviderId, number> = { resend: 50, cloudflare: 
  * waiting; `stalled` means nothing in the batch went out or failed, which is what
  * the page counts toward pausing.
  */
-export interface BatchResult { claimed: number; throttled: string | null; stalled: boolean }
+export interface BatchResult { claimed: number; done: number; throttled: string | null; stalled: boolean }
 
-export async function deliverBatch(db: EmailDb, campaign: Campaign, origin: string, deps: { fetcher?: typeof fetch; now?: () => Date } = {}): Promise<BatchResult> {
+/** `limit` caps this batch below the provider's size, for "send the next N". `done` counts emails sent or failed. */
+export async function deliverBatch(db: EmailDb, campaign: Campaign, origin: string, deps: { fetcher?: typeof fetch; now?: () => Date; limit?: number } = {}): Promise<BatchResult> {
   const provider = campaign.provider;
-  if (campaign.status !== 'sending' || !provider) return { claimed: 0, throttled: null, stalled: false };
+  if (campaign.status !== 'sending' || !provider) return { claimed: 0, done: 0, throttled: null, stalled: false };
   const now = deps.now ?? (() => new Date());
   // Checked before claiming: once rows are claimed, nothing puts them back.
   const sender = providerInfo(provider);
   if (!sender.configured) throw new EmailError(`${sender.label} is not set up. ${sender.setup}`);
   if (!linkSecretConfigured()) throw new EmailError('EMAIL_LINK_SECRET is not set, so unsubscribe links cannot be made. Set it, then resume.');
-  const claimed = await claimBatch(db, campaign.id, BATCH_SIZE[provider], now());
-  if (!claimed.length) { await finishIfDone(db, campaign.id, now()); return { claimed: 0, throttled: null, stalled: false }; }
+  const size = Math.max(1, Math.min(BATCH_SIZE[provider], Math.floor(deps.limit ?? Infinity)));
+  const claimed = await claimBatch(db, campaign.id, size, now());
+  if (!claimed.length) { await finishIfDone(db, campaign.id, now()); return { claimed: 0, done: 0, throttled: null, stalled: false }; }
   const messages = claimed.map(r => {
     const url = unsubscribeUrl(origin, { email: r.email, locale: r.locale, campaignId: campaign.id });
     return { to: r.email, unsubscribeUrl: url, ...renderEmail(campaign.content, r, url, origin) };
@@ -55,7 +57,7 @@ export async function deliverBatch(db: EmailDb, campaign: Campaign, origin: stri
   }
   await finishIfDone(db, campaign.id, now());
   const retry = outcomes.find(o => o.status === 'retry');
-  return { claimed: claimed.length, throttled: retry ? (retry.error ?? 'Throttled') : null, stalled: outcomes.every(o => o.status === 'retry') };
+  return { claimed: claimed.length, done: outcomes.filter(o => o.status !== 'retry').length, throttled: retry ? (retry.error ?? 'Throttled') : null, stalled: outcomes.every(o => o.status === 'retry') };
 }
 
 /** Test sends: marked [Test], to any address, never logged or counted. */

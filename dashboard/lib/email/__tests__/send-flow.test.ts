@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { cancelCampaign, claimBatch, createCampaign, getCampaign, recordOutcomes, saveDraft, startCampaign, suppress, sweepStale, STALE_CLAIM_MS, type EmailDb, type QueuedRecipient } from '../store';
+import { cancelCampaign, claimBatch, createCampaign, getCampaign, listCampaigns, recordOutcomes, saveDraft, setPaused, startCampaign, suppress, sweepStale, STALE_CLAIM_MS, type EmailDb, type QueuedRecipient } from '../store';
+import { deleteAudience, listAudiences, saveAudience } from '../saved-audiences';
 import { deliverBatch } from '../deliver';
 import { verifyLinkToken } from '../link-token';
 import type { Draft } from '../input';
@@ -11,7 +12,8 @@ import type { Draft } from '../input';
 // uses (batch = one transaction, as in D1).
 function d1(): EmailDb {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../../../migrations/0001_email_campaigns.sql', import.meta.url), 'utf8'));
+  const dir = new URL('../../../migrations/', import.meta.url);
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(file, dir), 'utf8'));
   const returns = (q: string) => /^\s*SELECT|\bRETURNING\b/i.test(q);
   const make = (q: string, values: unknown[] = []) => {
     // node:sqlite cannot bind ?1-style numbered parameters positionally; D1 can.
@@ -157,7 +159,7 @@ test('a dropped connection fails the batch instead of resending it, and an unset
   let calls = 0;
   const dropped = (async () => { calls++; throw new TypeError('network connection lost'); }) as unknown as typeof fetch;
   const result = await deliverBatch(db, campaign, origin, { fetcher: dropped });
-  assert.deepEqual(result, { claimed: 3, throttled: null, stalled: false });
+  assert.deepEqual(result, { claimed: 3, done: 3, throttled: null, stalled: false });
   campaign = (await getCampaign(db, id))!;
   assert.deepEqual(campaign.counts, { queued: 0, sending: 0, sent: 0, failed: 3, skipped: 0 });
   assert.equal((await deliverBatch(db, campaign, origin, { fetcher: dropped })).claimed, 0);
@@ -233,7 +235,7 @@ test('a batch Resend rejects for one bad address is split until that address sta
     return body.some(m => m.to[0] === 'p3@example.test') ? Response.json({ message: 'Invalid `to` field' }, { status: 422 }) : Response.json({ data: body.map((_, k) => ({ id: 'm' + k })) });
   }) as unknown as typeof fetch;
   const result = await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher });
-  assert.deepEqual(result, { claimed: 5, throttled: null, stalled: false });
+  assert.deepEqual(result, { claimed: 5, done: 5, throttled: null, stalled: false });
   assert.ok(batches.length <= 1 + Math.ceil(Math.log2(5)) * 2, `few calls (${batches.join(',')})`);
   assert.deepEqual((await getCampaign(db, id))!.counts, { queued: 0, sending: 0, sent: 4, failed: 1, skipped: 0 });
 });
@@ -262,4 +264,49 @@ test('a refusal that lands after Stop says the emails were not sent and leaves t
   const fetcher = (async () => { await cancelCampaign(db, id); return Response.json({ message: 'API key is invalid' }, { status: 401 }); }) as unknown as typeof fetch;
   await assert.rejects(deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher }), (e: Error) => /were not sent\.$/.test(e.message) && !/resume/.test(e.message));
   assert.deepEqual((await getCampaign(db, id))!.counts, { queued: 0, sending: 0, sent: 0, failed: 0, skipped: 2 });
+});
+
+test('send next N claims at most N, counts only what went out, and a paused campaign stays paused until resumed', async () => {
+  env();
+  const db = d1();
+  const id = await createCampaign(db, draft);
+  assert.equal(await startCampaign(db, id, draft, people(120), 'resend', 'Kallo <notifications@mail.kallo.fit>'), true);
+  await setPaused(db, id, true);
+  assert.equal((await getCampaign(db, id))!.paused, true);
+  assert.equal((await listCampaigns(db))[0].paused, true);
+
+  const { calls, fetcher } = fakeResend();
+  const first = await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher, limit: 7 });
+  assert.deepEqual({ claimed: first.claimed, done: first.done }, { claimed: 7, done: 7 });
+  assert.equal((calls[0].body as unknown[]).length, 7);
+  const big = await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher, limit: 500 });
+  assert.equal(big.claimed, 50, 'a limit never raises the batch above the provider size');
+  let campaign = (await getCampaign(db, id))!;
+  assert.deepEqual({ sent: campaign.counts.sent, queued: campaign.counts.queued, status: campaign.status, paused: campaign.paused }, { sent: 57, queued: 63, status: 'sending', paused: true });
+
+  const throttled = fakeResend(() => Response.json({ message: 'slow down' }, { status: 429 }));
+  const held = await deliverBatch(db, campaign, origin, { fetcher: throttled.fetcher, limit: 5 });
+  assert.deepEqual({ claimed: held.claimed, done: held.done, stalled: held.stalled }, { claimed: 5, done: 0, stalled: true }, 'throttled emails do not count toward the batch');
+  assert.equal((await getCampaign(db, id))!.counts.queued, 63);
+
+  await setPaused(db, id, false);
+  campaign = (await getCampaign(db, id))!;
+  assert.equal(campaign.paused, false);
+  while ((await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher })).claimed) { /* drain */ }
+  campaign = (await getCampaign(db, id))!;
+  assert.deepEqual({ sent: campaign.counts.sent, status: campaign.status }, { sent: 120, status: 'sent' });
+  await setPaused(db, id, true);
+  assert.equal((await getCampaign(db, id))!.paused, false, 'a finished campaign is never marked paused');
+});
+
+test('saved audiences are created, renamed, re-queried and deleted, and names stay unique', async () => {
+  const db = d1();
+  const a = await saveAudience(db, { id: null, name: 'Waitlist VIPs', sql: 'SELECT email FROM public.waitlist_signups' });
+  await assert.rejects(saveAudience(db, { id: null, name: 'waitlist vips', sql: 'SELECT 1' }), /already exists/);
+  const renamed = await saveAudience(db, { id: a.id, name: 'Early birds', sql: 'SELECT email FROM public.waitlist_signups WHERE confirmed_at IS NOT NULL' });
+  assert.equal(renamed.name, 'Early birds');
+  assert.deepEqual((await listAudiences(db)).map(x => [x.id, x.name, x.sql]), [[a.id, 'Early birds', renamed.sql]]);
+  await assert.rejects(saveAudience(db, { id: crypto.randomUUID(), name: 'Ghost', sql: 'SELECT 1' }), /no longer exists/);
+  await deleteAudience(db, a.id);
+  assert.deepEqual(await listAudiences(db), []);
 });

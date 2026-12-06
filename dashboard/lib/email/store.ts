@@ -22,7 +22,7 @@ export async function emailStore(): Promise<EmailDb | null> {
 export type CampaignStatus = 'draft' | 'sending' | 'sent' | 'canceled';
 export type SendStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'skipped';
 export type Counts = Record<SendStatus, number>;
-export interface CampaignRow { id: string; name: string; status: CampaignStatus; audience: Audience; provider: ProviderId | null; sender: string | null; total: number; createdAt: string; updatedAt: string; startedAt: string | null; finishedAt: string | null; counts: Counts }
+export interface CampaignRow { id: string; name: string; status: CampaignStatus; audience: Audience; provider: ProviderId | null; sender: string | null; total: number; createdAt: string; updatedAt: string; startedAt: string | null; finishedAt: string | null; paused: boolean; counts: Counts }
 export interface Campaign extends CampaignRow { content: CampaignContent }
 export interface QueuedRecipient { email: string; userId: string | null; name: string | null; locale: Locale }
 export interface Suppression { email: string; reason: 'unsubscribed' | 'bounced' | 'manual'; campaignId: string | null; createdAt: string }
@@ -30,12 +30,12 @@ export interface Suppression { email: string; reason: 'unsubscribed' | 'bounced'
 /** A sending row left unanswered this long is not retried: it may have gone out. */
 export const STALE_CLAIM_MS = 10 * 60_000;
 
-interface Raw { id: string; name: string; status: CampaignStatus; content?: string; audience: string; provider: ProviderId | null; sender: string | null; total: number; created_at: string; updated_at: string; started_at: string | null; finished_at: string | null; queued: number | null; sending: number | null; sent: number | null; failed: number | null; skipped: number | null }
+interface Raw { id: string; name: string; status: CampaignStatus; content?: string; audience: string; provider: ProviderId | null; sender: string | null; total: number; created_at: string; updated_at: string; started_at: string | null; finished_at: string | null; paused: number | null; queued: number | null; sending: number | null; sent: number | null; failed: number | null; skipped: number | null }
 const counted = `SELECT campaign_id, sum(status='queued') AS queued, sum(status='sending') AS sending, sum(status='sent') AS sent, sum(status='failed') AS failed, sum(status='skipped') AS skipped FROM email_sends`;
-const row = (r: Raw): CampaignRow => ({ id: r.id, name: r.name, status: r.status, audience: JSON.parse(r.audience), provider: r.provider, sender: r.sender, total: r.total, createdAt: r.created_at, updatedAt: r.updated_at, startedAt: r.started_at, finishedAt: r.finished_at, counts: { queued: r.queued ?? 0, sending: r.sending ?? 0, sent: r.sent ?? 0, failed: r.failed ?? 0, skipped: r.skipped ?? 0 } });
+const row = (r: Raw): CampaignRow => ({ id: r.id, name: r.name, status: r.status, audience: JSON.parse(r.audience), provider: r.provider, sender: r.sender, total: r.total, createdAt: r.created_at, updatedAt: r.updated_at, startedAt: r.started_at, finishedAt: r.finished_at, paused: Boolean(r.paused), counts: { queued: r.queued ?? 0, sending: r.sending ?? 0, sent: r.sent ?? 0, failed: r.failed ?? 0, skipped: r.skipped ?? 0 } });
 
 export async function listCampaigns(db: EmailDb): Promise<CampaignRow[]> {
-  const { results } = await db.prepare(`SELECT c.id, c.name, c.status, c.audience, c.provider, c.sender, c.total, c.created_at, c.updated_at, c.started_at, c.finished_at, s.queued, s.sending, s.sent, s.failed, s.skipped
+  const { results } = await db.prepare(`SELECT c.id, c.name, c.status, c.audience, c.provider, c.sender, c.total, c.created_at, c.updated_at, c.started_at, c.finished_at, c.paused, s.queued, s.sending, s.sent, s.failed, s.skipped
     FROM email_campaigns c LEFT JOIN (${counted} GROUP BY campaign_id) s ON s.campaign_id = c.id ORDER BY c.updated_at DESC LIMIT 200`).all<Raw>();
   return results.map(row);
 }
@@ -126,6 +126,11 @@ export async function sweepStale(db: EmailDb, id: string, now = new Date()): Pro
 /** Mark the campaign sent once nothing is left queued or in flight. */
 export async function finishIfDone(db: EmailDb, id: string, now = new Date()): Promise<void> {
   await db.prepare(`UPDATE email_campaigns SET status = 'sent', finished_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sending' AND NOT EXISTS (SELECT 1 FROM email_sends WHERE campaign_id = ?1 AND status IN ('queued', 'sending'))`).bind(id, now.toISOString()).run();
+}
+
+/** Paused campaigns wait for the founder's next batch instead of sending on their own when opened. */
+export async function setPaused(db: EmailDb, id: string, paused: boolean): Promise<void> {
+  await db.prepare(`UPDATE email_campaigns SET paused = ? WHERE id = ? AND status = 'sending' AND paused <> ?`).bind(paused ? 1 : 0, id, paused ? 1 : 0).run();
 }
 
 /** Stop a send: recipients still queued are skipped. Emails already out stay out. */
