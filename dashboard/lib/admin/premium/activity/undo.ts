@@ -3,6 +3,8 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AdminUser } from '@/lib/admin/operator';
 import { recordAudit } from '@/lib/admin/premium/activity/audit';
 import { writeWelcomeOffer } from '@/lib/admin/premium/offer/offer';
+import { writeLaunchSettings } from '@/lib/admin/launch/settings';
+import type { LaunchSettings } from '@/lib/admin/launch/shared';
 import { Errors } from '@/lib/admin/errors';
 import type { AppDb } from '@/lib/admin/db/client';
 import { lockPremiumWrites } from '@/lib/admin/premium/grants/write-lock';
@@ -104,6 +106,10 @@ export async function undoAction(
         RETURNING user_id::text AS user_id
       `)) as unknown as { user_id: string }[];
       userCount = new Set(rows.map((row) => row.user_id)).size;
+    } else if (action.action === 'offer' && (action.details as { launch?: unknown } | null)?.launch) {
+      const before = (action.details as { launch: { before?: LaunchSettings | null } }).launch.before;
+      if (!before) throw Errors.validationFailed('Nothing to restore.');
+      await writeLaunchSettings(db, before, admin.email, now);
     } else if (action.action === 'offer') {
       const before = (action.details as { before?: OfferSnapshot } | null)
         ?.before;

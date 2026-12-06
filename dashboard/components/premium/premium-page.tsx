@@ -16,12 +16,14 @@ import { OfferEditor } from '@/components/admin/premium/offer-editor';
 import { GiveEditor } from '@/components/admin/premium/give-editor';
 import { AccountSearch } from '@/components/admin/premium/account-search';
 import { ActivityTab } from '@/components/admin/premium/activity-tab';
+import { LaunchEditor } from '@/components/admin/premium/launch-editor';
+import { GiveawayTab } from '@/components/admin/premium/giveaway-tab';
 import { api, secondary, date, type PremiumData } from '@/components/admin/premium/shared';
 
 export default function PremiumPage() {
   const [metric, setMetric] = useState('free');
   const auth = useSessionRole();
-  const [tab, setTab] = useUrlState('tab', 'overview', ['overview','give','accounts','activity']);
+  const [tab, setTab] = useUrlState('tab', 'overview', ['overview','give','accounts','giveaway','activity']);
   const [accountId]=useUrlState('account','');
   const [data, setData] = useState<PremiumData | null>(null);
   const [error, setError] = useState(''); const [loading, setLoading] = useState(true); const [saved, setSaved] = useState(false);
@@ -35,7 +37,7 @@ export default function PremiumPage() {
   return <div className="space-y-6">
     <PageHeader title="Premium" refreshing={loading} onRefresh={() => { if(auth.role === 'founder')void load(); }} />
     {auth.error ? <p role="alert" className="text-sm">Session unavailable: {auth.error}. Use Refresh to retry.</p> : auth.role !== 'founder' && !auth.loading ? <p className="text-sm">Premium management requires founder access. Sign in with your founder account.</p> : <>
-      <UrlTabs value={tab} onChange={v => { setTab(v); setSaved(false); }} items={[{value:'overview',label:'Overview'},{value:'give',label:'Give / End'},{value:'accounts',label:'Accounts'},{value:'activity',label:'Activity'}]}>
+      <UrlTabs value={tab} onChange={v => { setTab(v); setSaved(false); }} items={[{value:'overview',label:'Overview'},{value:'give',label:'Give / End'},{value:'accounts',label:'Accounts'},{value:'giveaway',label:'Giveaway'},{value:'activity',label:'Activity'}]}>
       {saved && <p role="status" className="mb-6 text-sm text-foreground mark-good">Change saved and recorded in Activity.</p>}
       {error && <div role="alert" className="mb-6 border-t border-border pt-5"><p className="text-sm text-foreground mark-bad">{error}</p><button className={secondary + ' mt-4'} onClick={() => void load()}>Try again</button></div>}
       {loading && !data && <PageSkeleton title="Premium" cells={4} charts={0} rows />}
@@ -53,9 +55,11 @@ export default function PremiumPage() {
             : <LazySeriesChart bare compact height={300} integer title="Per day, last 30 days" rows={data.trend} series={[metric === 'free' ? {key:'freeStarted',label:'Free Premium given',color:'var(--console-data)'} : metric === 'paying' ? {key:'paidStarted',label:'New paying accounts',color:'var(--console-data)'} : {key:'upgraded',label:'Upgraded while free',color:'var(--console-data)'}]} />}
         </MetricTabs>
         <div className="max-w-2xl"><MetricSection title="Welcome offer"><OfferEditor key={JSON.stringify(data.offer)} offer={data.offer} onSaved={onSaved} /></MetricSection></div>
+        <div className="max-w-2xl"><MetricSection title="Launch"><LaunchEditor key={JSON.stringify(data.launch)} launch={data.launch} trialDays={data.offer.days} onSaved={onSaved} /></MetricSection></div>
       </div>}
       {data && tab === 'give' && <div className="max-w-2xl"><GiveEditor onSaved={onSaved} /></div>}
       {tab === 'accounts' && <div className="max-w-3xl"><AccountSearch selected={[]} onSelect={() => {}} detail initialAccount={accountId} onChanged={onSaved} /></div>}
+      {tab === 'giveaway' && <GiveawayTab />}
       {data && tab === 'activity' && <ActivityTab rows={data.activity} onSaved={onSaved} />}
       </UrlTabs>
     </>}

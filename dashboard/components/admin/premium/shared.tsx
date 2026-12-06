@@ -14,6 +14,7 @@ export interface Activity { id: string; action: string; scope: string; reason: s
 export interface PremiumData {
   overview: { onFreePremium: number; endingSoon: number; paying: number; upgradedDuringFree: number };
   offer: { enabled: boolean; days: number; autoOffAt: string | null };
+  launch: { startsAt: string | null; waitlistBonusDays: number } | null;
   activity: Activity[];
   ending: { id: string; email: string; freeUntil: string }[];
   trend: { date: string; freeStarted: number; paidStarted: number; upgraded: number }[];
