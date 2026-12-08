@@ -139,7 +139,7 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
         if (left !== undefined && left <= 0) { setNotice(`${failed ? `Batch of ${int(limit!)} done: ${int(limit! - failed)} sent, ${int(failed)} failed.` : `Sent the batch of ${int(limit!)}.`} Paused until you send the next one.`); break; }
         // About a minute of throttling in a row is a quota, not a burst: stop and say so.
         throttles = r.stalled ? throttles + 1 : 0;
-        if (throttles >= MAX_THROTTLES) { setError(`Sending paused: ${r.throttled}. The sender is refusing more email for now; resume later.`); break; }
+        if (throttles >= MAX_THROTTLES) { await emailApi('', { action: 'pause', id: campaign.id }); setError(`Sending paused: ${r.throttled}. The sender is refusing more email for now; resume later.`); break; }
         // Throttled, or the last emails are still in flight from another tab.
         if (r.throttled || !r.claimed) await sleep(r.throttled ? 5000 : 3000);
       }
