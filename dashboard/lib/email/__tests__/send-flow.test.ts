@@ -183,7 +183,7 @@ test('a refused key pauses the send with nothing lost, and Stop during a throttl
   assert.deepEqual((await getCampaign(db, id))!.counts, { queued: 4, sending: 0, sent: 0, failed: 0, skipped: 0 }, 'the batch went back, untouched');
 
   // Stop lands while a batch is out; the provider then throttles it.
-  const claimed = await claimBatch(db, id, 4);
+  const claimed = await claimBatch(db, id, 4, new Date(), true);
   await cancelCampaign(db, id);
   await recordOutcomes(db, id, claimed.map(r => ({ email: r.email, status: 'retry' as const })));
   assert.deepEqual((await getCampaign(db, id))!.counts, { queued: 0, sending: 0, sent: 0, failed: 0, skipped: 4 });
@@ -313,6 +313,19 @@ test('a pause in one tab stops the sending loop of another; only a chosen batch 
   assert.equal((await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher, limit: 3 })).claimed, 3, 'a chosen batch still goes out');
   await setPaused(db, id, false);
   assert.equal((await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher })).claimed, 7);
+});
+
+test('a sender that refuses pauses the campaign for good, so opening it later does not send on its own', async () => {
+  env();
+  const db = d1();
+  const id = await createCampaign(db, draft);
+  await startCampaign(db, id, draft, people(4), 'resend', 'x');
+  const refused = fakeResend(() => Response.json({ message: 'API key is invalid' }, { status: 401 }));
+  await assert.rejects(deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher: refused.fetcher }), /then resume/);
+
+  const campaign = (await getCampaign(db, id))!;
+  assert.deepEqual([campaign.paused, campaign.counts.queued], [true, 4]);
+  assert.equal((await deliverBatch(db, campaign, origin, { fetcher: fakeResend().fetcher })).claimed, 0);
 });
 
 test('a campaign that starts with a first batch is never open to unlimited sending', async () => {

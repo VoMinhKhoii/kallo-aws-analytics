@@ -3,7 +3,7 @@ import type { Locale } from './brand';
 import { renderEmail, type CampaignContent } from './render';
 import { providerInfo, sendAll } from './providers';
 import { linkSecretConfigured, unsubscribeUrl } from './link-token';
-import { claimBatch, finishIfDone, getCampaign, recordOutcomes, type Campaign, type EmailDb, type Outcome } from './store';
+import { claimBatch, finishIfDone, getCampaign, recordOutcomes, setPaused, type Campaign, type EmailDb, type Outcome } from './store';
 import { EmailError, type ProviderId } from './input';
 
 // The page drains a started campaign one batch per request, so a send needs
@@ -51,6 +51,7 @@ export async function deliverBatch(db: EmailDb, campaign: Campaign, origin: stri
   // of the audience into the same refusal. With Cloudflare, other emails in the
   // batch may have gone out before the refusal; those stay recorded as sent.
   if (blocked) {
+    await setPaused(db, campaign.id, true);
     // After Stop those rows are skipped and there is nothing to resume.
     const stillSending = (await getCampaign(db, campaign.id))?.status === 'sending';
     throw new EmailError(`${blocked}. The refused emails were not sent${stillSending ? '; fix the sender, then resume.' : '.'}`);
