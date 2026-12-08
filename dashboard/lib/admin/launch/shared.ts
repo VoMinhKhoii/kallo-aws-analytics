@@ -30,6 +30,12 @@ export interface LaunchStatus {
   missions: { kind: string; status: string; count: number }[];
 }
 
+// The launch runs on Vietnam time (UTC+7, no daylight saving), whatever zone the
+// founder's computer is in. These turn a datetime-local value into an instant and back.
+export const fromVietnamInput = (value: string) => value ? new Date(`${value}+07:00`).toISOString() : null;
+export const toVietnamInput = (iso: string | null) => iso ? new Date(Date.parse(iso) + 7 * 3_600_000).toISOString().slice(0, 16) : '';
+export const vietnamTime = (iso: string) => `${new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })} Vietnam time`;
+
 export interface LaunchSettings { startsAt: string | null; joinEndsAt: string | null; waitlistBonusDays: number }
 
 export const launchSettingsInputSchema = z.object({
