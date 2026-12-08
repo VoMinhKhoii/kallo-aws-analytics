@@ -39,7 +39,7 @@ export const audienceSchema = z.discriminatedUnion('kind', [
 export type Audience = z.output<typeof audienceSchema>;
 export type AudienceInput = z.input<typeof audienceSchema>;
 
-export const providerSchema = z.enum(['resend', 'cloudflare']);
+export const providerSchema = z.enum(['ses', 'resend', 'cloudflare']);
 export type ProviderId = z.output<typeof providerSchema>;
 
 export const draftSchema = z.object({

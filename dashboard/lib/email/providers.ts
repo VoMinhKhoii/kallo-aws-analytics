@@ -1,7 +1,9 @@
 import 'server-only';
 import { EmailError, type ProviderId } from './input';
+import { postSes, sesCredentials } from './ses';
 
-// Two ways out, picked per send on the /email page:
+// Three ways out, picked per send on the /email page:
+//  - ses:        Amazon SES, for campaigns. No low daily cap like Resend's free plan.
 //  - resend:     for campaigns. Resend allows bulk mail. Sends from its own
 //                subdomain so a campaign can never hurt sign-up mail.
 //  - cloudflare: Kallo's existing sender (mail.kallo.fit), ready with no new
@@ -19,12 +21,12 @@ export interface ProviderInfo { id: ProviderId; label: string; from: string; con
 
 const CLOUDFLARE_ACCOUNT = '26f3d8cb79c027fa0cd34d6c9f152ab3';
 const replyTo = () => process.env.EMAIL_REPLY_TO?.trim() || 'support@kallo.fit';
-const fromFor = (id: ProviderId) => id === 'resend'
-  ? process.env.RESEND_FROM?.trim() || 'Kallo <notifications@mail.kallo.fit>'
-  : process.env.CLOUDFLARE_EMAIL_FROM?.trim() || 'Kallo <notifications@mail.kallo.fit>';
+const FROM_VARS: Record<ProviderId, string> = { ses: 'SES_FROM', resend: 'RESEND_FROM', cloudflare: 'CLOUDFLARE_EMAIL_FROM' };
+const fromFor = (id: ProviderId) => process.env[FROM_VARS[id]]?.trim() || 'Kallo <notifications@mail.kallo.fit>';
 
 export function providers(): ProviderInfo[] {
   return [
+    { id: 'ses', label: 'Amazon SES', from: fromFor('ses'), configured: sesCredentials() !== null, bulkAllowed: true, setup: 'Set the SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY secrets.' },
     { id: 'resend', label: 'Resend', from: fromFor('resend'), configured: Boolean(process.env.RESEND_API_KEY?.trim()), bulkAllowed: true, setup: 'Set the RESEND_API_KEY secret, and verify the sending domain in Resend.' },
     { id: 'cloudflare', label: 'Cloudflare Email', from: fromFor('cloudflare'), configured: Boolean(process.env.CLOUDFLARE_EMAIL_API_TOKEN?.trim()), bulkAllowed: false, setup: 'Set the CLOUDFLARE_EMAIL_API_TOKEN secret (Email Sending: Edit).' },
   ];
@@ -40,7 +42,11 @@ const listHeaders = (url: string) => ({ 'List-Unsubscribe': `<${url}>`, 'List-Un
 /** Send each message on its own (they are personalized). Results keep input order. */
 export async function sendAll(id: ProviderId, messages: Outgoing[], fetcher: typeof fetch = fetch): Promise<Result[]> {
   if (!messages.length) return [];
-  return id === 'resend' ? resendBatch(messages, fetcher) : cloudflareEach(messages, fetcher);
+  switch (id) {
+    case 'ses': return sesEach(messages, fetcher);
+    case 'resend': return resendBatch(messages, fetcher);
+    case 'cloudflare': return cloudflareEach(messages, fetcher);
+  }
 }
 
 /** Run `one` over every message, a few at a time. Results keep input order. */
@@ -104,6 +110,26 @@ async function resendBatch(messages: Outgoing[], fetcher: typeof fetch): Promise
     return messages.map(() => result);
   }
   return messages.map((_, i): Result => ({ status: 'sent', messageId: body?.data?.[i]?.id ?? null }));
+}
+
+// SES says most refusals with HTTP 400, so its error name decides. Over a rate or
+// daily limit nothing was sent and the email waits; a paused account or an
+// unverified domain refuses everyone, so the campaign stops.
+const SES_WAIT = new Set(['TooManyRequestsException', 'LimitExceededException', 'ThrottlingException']);
+const SES_STOP = new Set(['SendingPausedException', 'AccountSuspendedException', 'MailFromDomainNotVerifiedException']);
+async function sesEach(messages: Outgoing[], fetcher: typeof fetch): Promise<Result[]> {
+  const credentials = sesCredentials();
+  if (!credentials) throw new EmailError('Amazon SES is not set up.');
+  const from = fromFor('ses');
+  return pool(messages, 5, async (m): Promise<Result> => {
+    try {
+      const reply = await postSes(credentials, { from, to: m.to, replyTo: replyTo(), subject: m.subject, html: m.html, text: m.text, headers: listHeaders(m.unsubscribeUrl) }, fetcher);
+      if (reply.ok) return { status: 'sent', messageId: reply.messageId };
+      return unsent(SES_WAIT.has(reply.type) ? 429 : SES_STOP.has(reply.type) ? 403 : reply.status, `Amazon SES ${reply.status}: ${reply.type}: ${reply.message}`);
+    } catch (e) {
+      return { status: 'failed', error: `Could not reach Amazon SES: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  });
 }
 
 async function cloudflareEach(messages: Outgoing[], fetcher: typeof fetch): Promise<Result[]> {
