@@ -30,7 +30,7 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('count'), audience: audienceSchema }),
   z.object({ action: z.literal('test'), provider: providerSchema, content: contentSchema, to: z.array(email).min(1, 'Add an address to send the test to.').max(5, 'At most 5 test addresses.'), locales: z.array(z.enum(LOCALES)).min(1).max(2), name: z.string().trim().max(80).nullable() }),
   z.object({ action: z.literal('start'), id, draft: draftSchema, provider: providerSchema, confirm: z.literal('SEND', { message: 'Type SEND to confirm.' }), batch: z.number().int().min(1).max(10_000).optional() }),
-  z.object({ action: z.literal('deliver'), id, limit: z.number().int().min(1).max(10_000).optional() }),
+  z.object({ action: z.literal('deliver'), id, limit: z.number().int().min(1).max(10_000).optional(), resume: z.literal(true).optional() }),
   z.object({ action: z.literal('pause'), id }),
   z.object({ action: z.literal('audience-save'), id: id.nullable(), name: z.string().trim().min(1, 'Give the audience a name.').max(120), sql: z.string().trim().min(1, 'Write a query first.').max(MAX_SQL_LENGTH) }),
   z.object({ action: z.literal('audience-delete'), id }),
@@ -143,15 +143,15 @@ export async function POST(request: Request) {
         const recipients = await audienceRecipients(input.draft.audience);
         const suppressed = await suppressedSet(db);
         if (!recipients.some(r => !suppressed.has(r.email.toLowerCase()))) throw new EmailError(recipients.length ? 'Everyone in that audience has unsubscribed or bounced.' : 'Nobody matches that audience.');
-        if (!await startCampaign(db, input.id, input.draft, recipients, input.provider, info.from)) throw new EmailError('That campaign has already started.');
-        if (input.batch) await setPaused(db, input.id, true);
+        if (!await startCampaign(db, input.id, input.draft, recipients, input.provider, info.from, { paused: input.batch !== undefined })) throw new EmailError('That campaign has already started.');
         return json({ campaign: await getCampaign(db, input.id) });
       }
       case 'deliver': {
         const db = await store();
         const campaign = await getCampaign(db, input.id);
         if (!campaign) throw new EmailError('That campaign no longer exists.');
-        await setPaused(db, input.id, input.limit !== undefined);
+        if (input.limit !== undefined) await setPaused(db, input.id, true);
+        else if (input.resume) await setPaused(db, input.id, false);
         const batch = await deliverBatch(db, campaign, origin, { limit: input.limit });
         return json({ ...batch, campaign: await getCampaign(db, input.id) });
       }

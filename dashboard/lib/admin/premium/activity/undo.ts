@@ -109,6 +109,13 @@ export async function undoAction(
     } else if (action.action === 'offer' && (action.details as { launch?: unknown } | null)?.launch) {
       const before = (action.details as { launch: { before?: LaunchSettings | null } }).launch.before;
       if (!before) throw Errors.validationFailed('Nothing to restore.');
+      const later = (await db.execute(sql`
+        SELECT 1 FROM public.premium_grant_audit
+        WHERE action = 'offer' AND details ? 'launch' AND undone_at IS NULL
+          AND id <> ${actionId}::uuid AND created_at > ${action.createdAt.toISOString()}::timestamptz
+        LIMIT 1
+      `)) as unknown as unknown[];
+      if (later.length) throw Errors.validationFailed('That action is followed by a later launch change. Undo the later one first.');
       await writeLaunchSettings(db, before, admin.email, now);
     } else if (action.action === 'offer') {
       const before = (action.details as { before?: OfferSnapshot } | null)

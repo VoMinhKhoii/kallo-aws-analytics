@@ -5,7 +5,7 @@ import { ActivityList } from './activity-list';
 import { api, type Activity } from './shared';
 
 const ACTIONS = ['all', 'grant', 'end', 'offer', 'undo'] as const;
-const LABELS: Record<(typeof ACTIONS)[number], string> = { all: 'All', grant: 'Gave', end: 'Ended', offer: 'Welcome offer', undo: 'Undo' };
+const LABELS: Record<(typeof ACTIONS)[number], string> = { all: 'All', grant: 'Gave', end: 'Ended', offer: 'Offer and launch', undo: 'Undo' };
 
 /** The admin action log; a filter reads the newest 100 actions of that kind from the server. */
 export function ActivityTab({ rows, onSaved }: { rows: Activity[]; onSaved: () => void }) {

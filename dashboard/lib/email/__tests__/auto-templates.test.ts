@@ -24,6 +24,14 @@ test('an override must carry every required placeholder where Kallo’s default 
   assert.match(overrideProblem({ ...linkOnlyInHtml, html: '<p>Confirm</p>' }, url, linkOnlyInHtml)!, /\{\{url\}\} is required in the HTML/);
 });
 
+test('a required placeholder that only sits in an HTML comment does not count', () => {
+  const variables = [{ name: 'code', required: true, description: '' }];
+  const email = { subject: 'Your code', html: '<h1>{{code}}</h1>', text: '{{code}}' };
+  assert.equal(overrideProblem(email, variables, email), null);
+  assert.match(overrideProblem({ ...email, html: '<p>Hi</p><!-- <h1>{{code}}</h1> -->' }, variables, email)!, /required in the HTML/);
+  assert.match(overrideProblem({ ...email, html: '<p>Hi</p><!-- <h1>{{code}}</h1>' }, variables, email)!, /required in the HTML/);
+});
+
 test('placeholders fill with sample values, HTML-escaped in HTML only', () => {
   const values: Record<string, string> = { ...sampleValues(vars), name: 'Mai <b>&</b>' };
   assert.equal(values.code, '483920');

@@ -374,7 +374,7 @@ export const TEMPLATES: Template[] = [
     id: 'lucky-number',
     label: 'This week’s lucky number',
     description: 'Announce the winning number and how to claim 30 days of Premium.',
-    audience: presetAudience('accounts'),
+    audience: presetAudience('lucky-numbers'),
     content: {
       en: {
         subject: 'This week’s lucky number is [42]',

@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import type { AppDb } from '../../admin/db/client';
 import { normalizeSqlRows, resolveSqlAudience, singleStatement, wrapAudienceQuery } from '../sql-audience';
 import { SQL_PRESETS } from '../sql-presets';
+import { TEMPLATES } from '../snippets';
 import { EmailError, audienceSchema, describeAudience } from '../input';
 import { resolveAudience } from '../audience';
 
@@ -58,13 +60,27 @@ test('only one statement gets through: semicolons in strings, names, comments an
   assert.equal(singleStatement(`SELECT ';' AS "a;b", E'it\\'s; fine' /* ; */ -- ;\nFROM t`), `SELECT ';' AS "a;b", E'it\\'s; fine' /* ; */ -- ;\nFROM t`);
   assert.equal(singleStatement('SELECT $x$ ; $x$, $$;$$, $1'), 'SELECT $x$ ; $x$, $$;$$, $1');
   assert.equal(singleStatement('-- hi\nWITH a AS (SELECT 1) SELECT * FROM a'), '-- hi\nWITH a AS (SELECT 1) SELECT * FROM a');
-  for (const bad of ['SELECT 1; DELETE FROM auth.users', 'SELECT 1; SELECT 2;', "SELECT 'x'; DROP TABLE t", 'SELECT 1 /* ok */; COMMIT']) assert.throws(() => singleStatement(bad), /Write one query/, bad);
+  for (const bad of ['SELECT 1; DELETE FROM auth.users', 'SELECT 1; SELECT 2;', "SELECT 'x'; DROP TABLE t", 'SELECT 1 /* ok */; COMMIT', 'SELECT 1 -- x\r; COMMIT']) assert.throws(() => singleStatement(bad), /Write one query/, bad);
   for (const bad of ['DELETE FROM auth.users', 'update t set a = 1', 'BEGIN', 'COMMIT; SELECT 1']) assert.throws(() => singleStatement(bad), EmailError, bad);
   assert.throws(() => singleStatement(' ; -- nothing'), /Write a query/);
 });
 
-test('the founder query runs as a capped subquery with each row as JSON', () => {
-  assert.equal(wrapAudienceQuery('SELECT 1 -- trailing comment', 20_001), 'SELECT to_jsonb(q) AS r FROM (\nSELECT 1 -- trailing comment\n) AS q LIMIT 20001');
+test('the founder query runs as a capped subquery with the cap bound as a parameter, so Postgres itself refuses a second statement', async () => {
+  const render = (query: string, limit: number) => new PgDialect().sqlToQuery(wrapAudienceQuery(query, limit));
+  const capped = render('SELECT 1 -- trailing comment', 20_001);
+  assert.deepEqual([capped.sql, capped.params], ['SELECT to_jsonb(q) AS r FROM (\nSELECT 1 -- trailing comment\n) AS q LIMIT $1', [20_001]]);
+  const { pg } = await fixture();
+  const smuggled = render('SELECT 1) AS q; INSERT INTO public.writes VALUES (1); SELECT to_jsonb(q) FROM (SELECT 1', 10);
+  await assert.rejects(pg.query(smuggled.sql, smuggled.params), /multiple commands/);
+});
+
+test('the weekly lucky number email goes only to people who have a number', async () => {
+  const { pg, db } = await fixture();
+  await pg.query(`DELETE FROM public.launch_participants WHERE user_id = '${id(2)}'`);
+  const { audience } = TEMPLATES.find(t => t.id === 'lucky-number')!;
+  assert.equal(audience?.kind, 'sql');
+  const reached = await resolveSqlAudience(db, (audience as { sql: string }).sql, 100);
+  assert.deepEqual(reached.map(r => r.email).sort(), ['old.en@example.test', 'waiter@example.test']);
 });
 
 test('rows are lowercased, trimmed, validated and deduplicated with the first row winning', () => {
@@ -125,6 +141,7 @@ test('every preset is a single SELECT that runs, and none reaches deleted, anony
     'never-logged': ['new.vi@example.test'],
     'new-7-days': ['new.vi@example.test'],
     'no-meal-30-days': ['old.en@example.test', 'new.vi@example.test'],
+    'lucky-numbers': ['old.en@example.test', 'waiter@example.test', 'new.vi@example.test'],
     'mission-pending': ['old.en@example.test'],
     'mission-failed': ['waiter@example.test'],
     'mission-completed': ['new.vi@example.test'],

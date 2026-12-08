@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react/ssr';
 import { useUrlState } from '@/lib/use-url-state';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
@@ -23,8 +23,11 @@ function state(l: { overrideEnabled: boolean; hasOverride: boolean } | undefined
   return { text: 'Kallo’s default', mark: '' };
 }
 
+/** Asked before the page leaves this tab; an editor with unsaved edits answers with a question. */
+export type MayLeave = RefObject<() => boolean>;
+
 /** Every email Kallo sends on its own, with the founder's version where one is live. */
-export function AutomaticEmails({ providers, testAddress }: { providers: ProviderView[]; testAddress: string }) {
+export function AutomaticEmails({ providers, testAddress, mayLeave }: { providers: ProviderView[]; testAddress: string; mayLeave: MayLeave }) {
   const [open, setOpen] = useUrlState('auto', '');
   const [data, setData] = useState<{ missing?: string; templates?: AutoSummary[] } | null>(null);
   const [error, setError] = useState('');
@@ -34,7 +37,7 @@ export function AutomaticEmails({ providers, testAddress }: { providers: Provide
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  if (open) return <AutoEmailEditor key={open} name={open} providers={providers} testAddress={testAddress} onBack={() => { setOpen(''); void load(); }} />;
+  if (open) return <AutoEmailEditor key={open} name={open} providers={providers} testAddress={testAddress} mayLeave={mayLeave} onBack={() => { setOpen(''); void load(); }} />;
   if (error) return <p role="alert" className="text-sm text-foreground mark-bad">{error}</p>;
   if (!data) return <PageSkeleton title="Automatic emails" cells={0} charts={0} rows />;
   if (data.missing) return <p className="text-sm text-muted-foreground">{data.missing} The list fills in on its own once Kallo’s migration is on the database.</p>;
@@ -62,7 +65,7 @@ export function AutomaticEmails({ providers, testAddress }: { providers: Provide
 
 const same = (a: AutoContent, b: AutoContent) => a.subject === b.subject && a.html === b.html && a.text === b.text;
 
-function AutoEmailEditor({ name, providers, testAddress, onBack }: { name: string; providers: ProviderView[]; testAddress: string; onBack: () => void }) {
+function AutoEmailEditor({ name, providers, testAddress, onBack, mayLeave }: { name: string; providers: ProviderView[]; testAddress: string; onBack: () => void; mayLeave: MayLeave }) {
   const [template, setTemplate] = useState<AutoTemplate | null>(null);
   const [work, setWork] = useState<Partial<Record<Locale, AutoContent>>>({});
   const [lang, setLang] = useState<Locale>('en');
@@ -102,14 +105,21 @@ function AutoEmailEditor({ name, providers, testAddress, onBack }: { name: strin
     window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn);
   }, [anyDirty]);
 
+  useEffect(() => {
+    mayLeave.current = () => !anyDirty || window.confirm('Leave without saving?');
+    return () => { mayLeave.current = () => true; };
+  }, [anyDirty, mayLeave]);
+
   const patch = (p: Partial<AutoContent>) => { setNotice(''); setWork(w => ({ ...w, [lang]: { ...w[lang]!, ...p } })); };
-  async function act(label: string, body: object, done: string) {
+  // Saving or resetting replaces the working copy only if nobody typed meanwhile; turning on or off never does.
+  async function act(label: string, body: { action: string } & Record<string, unknown>, done: string) {
+    const before = content;
     setBusy(label); setError(''); setNotice('');
     try {
       const r = await emailApi<{ template: AutoTemplate }>('', { key: name, locale: lang, ...body });
       setTemplate(r.template);
       const fresh = r.template.locales[lang];
-      if (fresh) setWork(w => ({ ...w, [lang]: structuredClone(fresh.override ?? fresh.defaults) }));
+      if (fresh && body.action !== 'auto-enable') setWork(w => w[lang] === before ? { ...w, [lang]: structuredClone(fresh.override ?? fresh.defaults) } : w);
       setNotice(done);
     } catch (e) { setError((e as Error).message); } finally { setBusy(''); }
   }
@@ -131,7 +141,7 @@ function AutoEmailEditor({ name, providers, testAddress, onBack }: { name: strin
   const status = !one ? 'Kallo has no version of this email in this language.' : one.overrideEnabled && saved ? 'Kallo sends your version.' : saved ? 'Your version is saved as a draft. Kallo sends its default.' : 'Kallo sends its default. Edit below to make your own version.';
   return <fieldset disabled={busy !== '' && busy !== 'test'} className="m-0 grid min-w-0 gap-6 border-0 p-0">
     <div className="flex flex-wrap items-center gap-4">
-      <button type="button" className={secondary} onClick={() => { if (!anyDirty || window.confirm('Leave without saving?')) onBack(); }}><ArrowLeft className="size-3.5" aria-hidden />Automatic emails</button>
+      <button type="button" className={secondary} onClick={() => { if (mayLeave.current()) onBack(); }}><ArrowLeft className="size-3.5" aria-hidden />Automatic emails</button>
       <h2 className="font-mono text-sm">{template.key}</h2>
     </div>
     <p className="max-w-3xl text-sm text-muted-foreground">{template.description}</p>

@@ -133,3 +133,18 @@ test('launch settings save with the admin email and an audit entry, start now us
   assert.deepEqual(await getLaunchSettings(db), { startsAt: '2026-12-10T01:00:00.000Z', joinEndsAt: '2027-01-10T17:00:00.000Z', waitlistBonusDays: 3 });
   assert.equal((await getWelcomeOffer(db)).days, 10, 'undoing a launch change leaves the welcome offer alone');
 });
+
+test('an older launch change cannot be undone while a later one is in force', async () => {
+  const { db, pg } = await fixture();
+  const at = (minute: number) => ({ db, now: () => new Date(Date.UTC(2026, 11, 10, 2, minute)) });
+  await saveLaunchSettings(admin, { startsAt: 'now', joinEndsAt: null, waitlistBonusDays: 0, reason: 'Start' }, at(0));
+  const started = await getLaunchSettings(db);
+  await saveLaunchSettings(admin, { startsAt: started!.startsAt, joinEndsAt: '2027-01-10T17:00:00.000Z', waitlistBonusDays: 0, reason: 'Set the deadline' }, at(5));
+  const idOf = async (reason: string) => (await pg.query<{ id: string }>('SELECT id FROM premium_grant_audit WHERE reason = $1', [reason])).rows[0].id;
+
+  await assert.rejects(undoAction(admin, await idOf('Start'), 'Too early', at(6)), /^Error: That action .*later launch change/);
+  assert.equal((await getLaunchSettings(db))!.joinEndsAt, '2027-01-10T17:00:00.000Z');
+  await undoAction(admin, await idOf('Set the deadline'), 'Wrong date', at(7));
+  await undoAction(admin, await idOf('Start'), 'Too early', at(8));
+  assert.deepEqual(await getLaunchSettings(db), { startsAt: null, joinEndsAt: null, waitlistBonusDays: 0 });
+});

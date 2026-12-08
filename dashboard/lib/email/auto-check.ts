@@ -42,13 +42,14 @@ export function overrideProblem(content: AutoContent, variables: AutoVariable[],
   if (unknown.length) return `Unknown placeholder${unknown.length > 1 ? 's' : ''}: ${unknown.map(n => `{{${n}}}`).join(', ')}. This email knows ${variables.length ? variables.map(v => `{{${v.name}}}`).join(', ') : 'no placeholders'}.`;
   for (const v of variables.filter(x => x.required)) {
     const has = (s: string) => placeholders(s).includes(v.name);
+    const shown = (html: string) => has(html.replace(/<!--[\s\S]*?(?:-->|$)/g, ''));
     const parts = [
-      { label: 'the HTML', needed: has(defaults.html), present: has(content.html) },
+      { label: 'the HTML', needed: shown(defaults.html), present: shown(content.html) },
       { label: 'the plain text', needed: has(defaults.text), present: has(content.text) },
     ];
     const missing = parts.filter(p => p.needed && !p.present).map(p => p.label);
     if (missing.length) return `{{${v.name}}} is required in ${missing.join(' and ')}. Without it Kallo sends its default instead.`;
-    if (!has(content.subject) && !has(content.html) && !has(content.text)) return `{{${v.name}}} is required. Without it Kallo sends its default instead.`;
+    if (!has(content.subject) && !shown(content.html) && !has(content.text)) return `{{${v.name}}} is required. Without it Kallo sends its default instead.`;
   }
   return null;
 }
