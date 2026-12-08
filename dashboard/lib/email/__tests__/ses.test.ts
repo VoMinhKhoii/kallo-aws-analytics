@@ -58,13 +58,14 @@ test('SES refusals: over the limit waits, a broken account stops the campaign, a
     'paused@example.test': refusal('SendingPausedException', 400),
     'domain@example.test': refusal('MailFromDomainNotVerifiedException', 400),
     'key@example.test': refusal('AccessDeniedException', 403),
+    'unverified@example.test': Response.json({ message: 'Email address is not verified. The following identities failed the check in region AP-SOUTHEAST-1: notifications@mail.kallo.fit' }, { status: 400, headers: { 'x-amzn-ErrorType': 'MessageRejected' } }),
     'bad@example.test': refusal('MessageRejected', 400),
   };
   const { fetcher } = fakeSes(to => replies[to]);
   const results = await sendAll('ses', Object.keys(replies).map(message), fetcher);
 
-  assert.deepEqual(results.map(r => r.status), ['retry', 'retry', 'blocked', 'blocked', 'blocked', 'failed']);
-  assert.match((results[5] as { error: string }).error, /^Amazon SES 400: MessageRejected: MessageRejected happened$/);
+  assert.deepEqual(results.map(r => r.status), ['retry', 'retry', 'blocked', 'blocked', 'blocked', 'blocked', 'failed']);
+  assert.match((results[6] as { error: string }).error, /^Amazon SES 400: MessageRejected: MessageRejected happened$/);
 });
 
 test('a lost connection fails the email instead of sending it twice', async () => {

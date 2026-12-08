@@ -113,8 +113,8 @@ async function resendBatch(messages: Outgoing[], fetcher: typeof fetch): Promise
 }
 
 // SES says most refusals with HTTP 400, so its error name decides. Over a rate or
-// daily limit nothing was sent and the email waits; a paused account or an
-// unverified domain refuses everyone, so the campaign stops.
+// daily limit nothing was sent and the email waits; a paused account, an unverified
+// sender or an account still in the SES sandbox refuses everyone, so the campaign stops.
 const SES_WAIT = new Set(['TooManyRequestsException', 'LimitExceededException', 'ThrottlingException']);
 const SES_STOP = new Set(['SendingPausedException', 'AccountSuspendedException', 'MailFromDomainNotVerifiedException']);
 async function sesEach(messages: Outgoing[], fetcher: typeof fetch): Promise<Result[]> {
@@ -125,7 +125,8 @@ async function sesEach(messages: Outgoing[], fetcher: typeof fetch): Promise<Res
     try {
       const reply = await postSes(credentials, { from, to: m.to, replyTo: replyTo(), subject: m.subject, html: m.html, text: m.text, headers: listHeaders(m.unsubscribeUrl) }, fetcher);
       if (reply.ok) return { status: 'sent', messageId: reply.messageId };
-      return unsent(SES_WAIT.has(reply.type) ? 429 : SES_STOP.has(reply.type) ? 403 : reply.status, `Amazon SES ${reply.status}: ${reply.type}: ${reply.message}`);
+      const stop = SES_STOP.has(reply.type) || (reply.type === 'MessageRejected' && /not verified/i.test(reply.message));
+      return unsent(SES_WAIT.has(reply.type) ? 429 : stop ? 403 : reply.status, `Amazon SES ${reply.status}: ${reply.type}: ${reply.message}`);
     } catch (e) {
       return { status: 'failed', error: `Could not reach Amazon SES: ${e instanceof Error ? e.message : String(e)}` };
     }
