@@ -8,7 +8,7 @@ import { EmailError, type ProviderId } from './input';
 
 // The page drains a started campaign one batch per request, so a send needs
 // no queue service and survives a closed tab: reopen the page to resume.
-export const BATCH_SIZE: Record<ProviderId, number> = { resend: 50, cloudflare: 20 };
+export const BATCH_SIZE: Record<ProviderId, number> = { ses: 20, resend: 50, cloudflare: 20 };
 
 /**
  * `throttled` carries the provider's message, so the page can say why it is
@@ -48,7 +48,7 @@ export async function deliverBatch(db: EmailDb, campaign: Campaign, origin: stri
   }
   await recordOutcomes(db, campaign.id, outcomes, now());
   // The provider refused the key or domain: stop here rather than walk the rest
-  // of the audience into the same refusal. With Cloudflare, other emails in the
+  // of the audience into the same refusal. With SES and Cloudflare, other emails in the
   // batch may have gone out before the refusal; those stay recorded as sent.
   if (blocked) {
     await setPaused(db, campaign.id, true);

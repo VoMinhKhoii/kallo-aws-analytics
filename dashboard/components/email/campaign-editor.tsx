@@ -256,7 +256,7 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
       <h2 className={h2}>Send</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-2 text-sm">Send with<select className={field} value={provider} onChange={e => setProvider(e.target.value as ProviderId)}>{providers.map(p => <option key={p.id} value={p.id} disabled={!p.configured}>{p.label} · {p.from}{p.configured ? '' : ' (not set up)'}</option>)}</select></label>
-        <div className="grid content-end text-xs text-muted-foreground">{!info.configured ? <p className="text-foreground mark-bad">{info.label} is not set up. {info.setup}</p> : !info.bulkAllowed ? <p className="mark-warn">Cloudflare Email is meant for one-to-one mail like sign-in codes. Fine for tests; for a real campaign use Resend, so a flagged campaign can’t block Kallo’s sign-up emails.</p> : <p>Replies go to support@kallo.fit.</p>}</div>
+        <div className="grid content-end text-xs text-muted-foreground">{!info.configured ? <p className="text-foreground mark-bad">{info.label} is not set up. {info.setup}</p> : !info.bulkAllowed ? <p className="mark-warn">Cloudflare Email is meant for one-to-one mail like sign-in codes. Fine for tests; for a real campaign use Amazon SES or Resend, so a flagged campaign can’t block Kallo’s sign-up emails.</p> : <p>Replies go to support@kallo.fit.</p>}</div>
       </div>
       <div className="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
         <label className="grid gap-2 text-sm">Send a test to<input className={field} value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="you@kallo.fit, teammate@…" /></label>

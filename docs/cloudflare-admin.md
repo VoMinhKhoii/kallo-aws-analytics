@@ -122,16 +122,21 @@ a sender.
   `List-Unsubscribe-Post` headers pointing at the public
   `/api/email/unsubscribe` route, signed with `EMAIL_LINK_SECRET`. Unsubscribes
   and permanent bounces join the suppression list, which every later send skips.
-- **Senders.** Resend (`RESEND_API_KEY`) is meant for campaigns. Both senders
-  use Kallo's address, `Kallo <notifications@mail.kallo.fit>`, by default
-  (`RESEND_FROM` / `CLOUDFLARE_EMAIL_FROM` override it). Cloudflare Email Sending
+- **Senders.** Amazon SES (`SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`) and Resend
+  (`RESEND_API_KEY`) are meant for campaigns; the page picks SES when it is set up.
+  Resend's free plan stops at 100 emails a day. All senders use Kallo's address,
+  `Kallo <notifications@mail.kallo.fit>`, by default (`SES_FROM` / `RESEND_FROM` /
+  `CLOUDFLARE_EMAIL_FROM` override it). SES reports a bounce after it accepted the
+  email, so it shows as sent here and does not join our suppression list; SES keeps
+  its own list and stops mailing that address. Cloudflare Email Sending
   (`CLOUDFLARE_EMAIL_API_TOKEN`) works too, but Cloudflare allows transactional
   mail only, and Kallo's sign-in emails share that sender. The page warns before a
   campaign goes out through it.
 
-`mail.kallo.fit` is already verified in Kallo's Resend account. The Worker's
-`RESEND_API_KEY` and `CLOUDFLARE_EMAIL_API_TOKEN` are copies of Kallo's
-`kallo-prod-resend-api-key` and `kallo-prod-cloudflare-email-api-token` in Google
+`mail.kallo.fit` is already verified in Kallo's Resend and Amazon SES accounts. The
+Worker's `RESEND_API_KEY`, `CLOUDFLARE_EMAIL_API_TOKEN` and the two SES keys are
+copies of Kallo's `kallo-prod-resend-api-key`, `kallo-prod-cloudflare-email-api-token`,
+`kallo-prod-ses-access-key-id` and `kallo-prod-ses-secret-access-key` in Google
 Secret Manager. `EMAIL_LINK_SECRET` exists only in the Worker; changing it breaks
 the unsubscribe links in every email already sent.
 
@@ -150,8 +155,11 @@ protected file. Never put values into command arguments or commits.
 - `GCP_PROJECT_ID`, `GCP_CLOUD_RUN_SERVICE`, `GCP_CLOUD_RUN_LOCATION`
 - `EMAIL_LINK_SECRET` (32+ random characters; signs unsubscribe links, so never
   rotate it once campaigns are out)
-- `RESEND_API_KEY` and, optionally, `CLOUDFLARE_EMAIL_API_TOKEN` (Email Sending:
-  Edit). Optional overrides: `RESEND_FROM`, `CLOUDFLARE_EMAIL_FROM`, `EMAIL_REPLY_TO`
+- `SES_ACCESS_KEY_ID` and `SES_SECRET_ACCESS_KEY` (an IAM user that can only send
+  from `@mail.kallo.fit`), `RESEND_API_KEY` and, optionally,
+  `CLOUDFLARE_EMAIL_API_TOKEN` (Email Sending: Edit). Optional overrides:
+  `SES_REGION` (default `ap-southeast-1`), `SES_FROM`, `RESEND_FROM`,
+  `CLOUDFLARE_EMAIL_FROM`, `EMAIL_REPLY_TO`
 
 `METRICS_SOURCE=postgres` is a nonsecret Wrangler variable. Optional AWS mode needs
 `API_BASE_URL`, `DASHBOARD_TOKEN`, and an active AWS data stack. Local secrets belong
