@@ -16,12 +16,16 @@ import { countWho } from '@/lib/admin/premium/targets/count-who';
 import { giveInputSchema, endInputSchema } from '@/lib/admin/premium/grants/grant-input';
 import { givePremium } from '@/lib/admin/premium/grants/give';
 import { endFreePremium } from '@/lib/admin/premium/grants/end';
+import { getLaunchSettings, saveLaunchSettings } from '@/lib/admin/launch/settings';
+import { LaunchError } from '@/lib/admin/launch/giveaway';
+import { launchSettingsInputSchema } from '@/lib/admin/launch/shared';
 
 export const dynamic = 'force-dynamic';
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('preview'), input: z.object({ who: whoSchema, operation: z.enum(['give','end']) }) }),
   z.object({ action: z.literal('offer'), input: offerInputSchema }),
+  z.object({ action: z.literal('launch'), input: launchSettingsInputSchema }),
   z.object({ action: z.literal('give'), input: giveInputSchema }),
   z.object({ action: z.literal('end'), input: endInputSchema }),
   z.object({ action: z.literal('undo'), input: z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(300) }) }),
@@ -50,7 +54,8 @@ export async function GET(request: Request) {
     const ending = await listEndingSoon(connection.db);
     const trend = await getPremiumTrend(connection.db);
     const endingByDay = await getEndingByDay(connection.db);
-    return json({ overview, offer, activity, ending, trend, endingByDay });
+    const launch = await getLaunchSettings(connection.db);
+    return json({ overview, offer, launch, activity, ending, trend, endingByDay });
   } catch (error) {
     if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
     console.error('[admin/premium] Read failed');
@@ -76,11 +81,12 @@ export async function POST(request: Request) {
       case 'give': return json(await givePremium(operator, parsed.input, { db }));
       case 'end': return json(await endFreePremium(operator, parsed.input, { db }));
       case 'offer': await saveWelcomeOffer(operator, parsed.input, { db }); return json({ ok: true });
+      case 'launch': return json({ launch: await saveLaunchSettings(operator, parsed.input, { db }) });
       case 'undo': return json(await undoAction(operator, parsed.input.id, parsed.input.reason, { db }));
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
-    const safe = /^(Pick a date|That action|Nothing to restore)/.test(message);
+    const safe = error instanceof LaunchError || /^(Pick a date|That action|Nothing to restore)/.test(message);
     console.error('[admin/premium] Action failed');
     return json({ error: safe ? message : 'The action could not be completed. Refresh and try again.' }, safe ? 400 : 502);
   } finally { await connection.close(); }

@@ -4,6 +4,7 @@ import type { AppDb } from '@/lib/admin/db/client';
 import { activePromoSql, payingSql } from '@/lib/admin/premium/targets/plan-sql';
 import { EmailError, type Audience } from './input';
 import type { QueuedRecipient } from './store';
+import { resolveSqlAudience } from './sql-audience';
 
 /** A safety stop: a list this big needs a real queue, not a browser tab. */
 export const MAX_RECIPIENTS = 20_000;
@@ -14,7 +15,7 @@ const meal = (days: number) => sql`EXISTS (SELECT 1 FROM public.meals m WHERE m.
  * The audience as a condition over `auth.users AS u`. Every kind only reaches
  * real, confirmed addresses: no anonymous, deleted or unconfirmed accounts.
  */
-function audienceCondition(a: Audience): SQL {
+function audienceCondition(a: Exclude<Audience, { kind: 'sql' }>): SQL {
   const parts: SQL[] = [sql`u.email IS NOT NULL AND u.email <> '' AND u.email_confirmed_at IS NOT NULL AND u.deleted_at IS NULL AND coalesce(u.is_anonymous, false) = false`];
   if (a.kind === 'users') parts.push(sql`u.id IN (${sql.join(a.userIds.map(id => sql`${id}::uuid`), sql`, `)})`);
   if (a.kind === 'group') {
@@ -32,6 +33,7 @@ function audienceCondition(a: Audience): SQL {
 }
 
 export async function resolveAudience(db: AppDb, a: Audience): Promise<QueuedRecipient[]> {
+  if (a.kind === 'sql') return resolveSqlAudience(db, a.sql, MAX_RECIPIENTS);
   const rows = (await db.execute(sql`
     SELECT u.id::text AS user_id, lower(u.email) AS email, pp.display_name AS name, CASE WHEN p.preferred_locale = 'vi' THEN 'vi' ELSE 'en' END AS locale
     FROM auth.users AS u

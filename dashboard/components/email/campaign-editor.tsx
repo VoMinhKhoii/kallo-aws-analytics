@@ -6,11 +6,12 @@ import { int } from '@/lib/ai-usage/format';
 import { field, button, secondary } from '@/components/admin/premium/shared';
 import { COLOR_NAMES, EMAIL_COLORS, LOCALES, LOCALE_NAMES, type Locale } from '@/lib/email/brand';
 import { contentProblem, hasVersion, unknownTagMessage, unknownTags, type CampaignContent } from '@/lib/email/render';
-import { SNIPPETS, TAG_SNIPPETS, TEMPLATES } from '@/lib/email/snippets';
+import { BUTTON_SNIPPETS, SNIPPETS, TAG_SNIPPETS, TEMPLATES, buttonSnippet } from '@/lib/email/snippets';
 import { describeAudience, type AudienceInput, type ProviderId } from '@/lib/email/input';
 import type { CodeEditorHandle } from './code-editor';
 import { EmailPreview } from './preview';
 import { AudiencePicker } from './audience-picker';
+import { BatchSize, type Batch } from './batch-size';
 import { emailApi, when, STATUS_LABEL, STATUS_MARK, type AudienceCount, type Campaign, type FailedSend, type ProviderView } from './api';
 
 const CodeEditor = dynamic(() => import('./code-editor').then(m => m.CodeEditor), { ssr: false, loading: () => <div className="h-full animate-pulse bg-[var(--console-surface)]" /> });
@@ -41,6 +42,9 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
   const [count, setCount] = useState<AudienceCount | null>(null);
   const [confirming, setConfirming] = useState(false); const [typed, setTyped] = useState('');
   const [failures, setFailures] = useState(failed);
+  const [startBatch, setStartBatch] = useState<Batch>('all');
+  const [nextBatch, setNextBatch] = useState<number>(50);
+  const [batchLeft, setBatchLeft] = useState<number | null>(null);
   const editor = useRef<CodeEditorHandle>(null);
   const draining = useRef(false);
   const [live, setLive] = useState(false);
@@ -65,9 +69,9 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
   }, [dirty]);
   // The confirmation is for what was reviewed: any change to the email, the
   // audience or the sender disarms it.
-  useEffect(() => { setConfirming(false); setTyped(''); }, [content, audience, provider]);
+  useEffect(() => { setConfirming(false); setTyped(''); setStartBatch('all'); }, [content, audience, provider]);
   // A send left running in another visit resumes when the campaign is opened.
-  useEffect(() => { if (initial.status === 'sending') void drain(); return () => { draining.current = false; }; }, []);
+  useEffect(() => { if (initial.status === 'sending' && !initial.paused) void drain(); return () => { draining.current = false; }; }, []);
 
   async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
     setBusy(label); setError('');
@@ -109,30 +113,45 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
     else setNotice(`Test sent to ${[...new Set(result.results.map(r => r.to))].join(', ')}. Check the inbox and the spam folder.`);
   }
   async function start() {
-    const result = await run('start', () => emailApi<{ campaign: Campaign }>('', { action: 'start', id: campaign.id, draft, provider, confirm: typed }));
+    const result = await run('start', () => emailApi<{ campaign: Campaign }>('', { action: 'start', id: campaign.id, draft, provider, confirm: typed, ...(startBatch === 'all' ? {} : { batch: startBatch }) }));
     if (!result) return;
     setCampaign(result.campaign); setDirty(false); setConfirming(false); setTyped(''); onChanged();
-    void drain();
+    void drain(startBatch === 'all' ? undefined : startBatch);
   }
-  async function drain() {
+  // With a limit, sends up to that many emails, then pauses until the founder sends the next batch.
+  // Without one it sends everybody, but stops when the campaign is paused, here or in another tab; `resume` lifts that pause.
+  async function drain(limit?: number, resume = false) {
     if (draining.current) return;
-    draining.current = true; setLive(true); setError('');
+    draining.current = true; setLive(true); setError(''); setNotice('');
+    let left = limit;
+    let failed = 0;
+    setBatchLeft(left ?? null);
     try {
       let throttles = 0;
-      while (draining.current) {
-        const r = await emailApi<{ claimed: number; throttled: string | null; stalled: boolean; campaign: Campaign }>('', { action: 'deliver', id: campaign.id });
+      while (draining.current && (left === undefined || left > 0)) {
+        const r = await emailApi<{ claimed: number; done: number; failed: number; throttled: string | null; stalled: boolean; campaign: Campaign }>('', { action: 'deliver', id: campaign.id, ...(left === undefined ? (resume ? { resume: true } : {}) : { limit: left }) });
+        resume = false;
+        failed += r.failed;
         setCampaign(r.campaign);
+        if (left !== undefined) { left -= r.done; setBatchLeft(left); }
         if (r.campaign.status !== 'sending') break;
+        if (left === undefined && r.campaign.paused) break;
+        if (left !== undefined && left <= 0) { setNotice(`${failed ? `Batch of ${int(limit!)} done: ${int(limit! - failed)} sent, ${int(failed)} failed.` : `Sent the batch of ${int(limit!)}.`} Paused until you send the next one.`); break; }
         // About a minute of throttling in a row is a quota, not a burst: stop and say so.
         throttles = r.stalled ? throttles + 1 : 0;
-        if (throttles >= MAX_THROTTLES) { setError(`Sending paused: ${r.throttled}. The sender is refusing more email for now; resume later.`); break; }
+        if (throttles >= MAX_THROTTLES) { await emailApi('', { action: 'pause', id: campaign.id }); setError(`Sending paused: ${r.throttled}. The sender is refusing more email for now; resume later.`); break; }
         // Throttled, or the last emails are still in flight from another tab.
         if (r.throttled || !r.claimed) await sleep(r.throttled ? 5000 : 3000);
       }
       const detail = await emailApi<{ campaign: Campaign; failed: FailedSend[] }>(`?campaign=${encodeURIComponent(campaign.id)}`);
       setCampaign(detail.campaign); setFailures(detail.failed); onChanged();
     } catch (e) { setError(`Sending paused: ${(e as Error).message}`); }
-    finally { draining.current = false; setLive(false); }
+    finally { draining.current = false; setLive(false); setBatchLeft(null); }
+  }
+  async function pause() {
+    draining.current = false;
+    const r = await run('pause', () => emailApi<{ campaign: Campaign }>('', { action: 'pause', id: campaign.id }));
+    if (r) setCampaign(r.campaign);
   }
   async function cancel() {
     if (!window.confirm('Stop sending? People not reached yet will not get it. Emails already sent stay sent.')) return;
@@ -176,9 +195,14 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
         <div className="h-full bg-[var(--console-data)] transition-[width]" style={{ width: `${campaign.total ? (done / campaign.total) * 100 : 0}%` }} />
       </div>
       {sending && <div className="flex flex-wrap items-center gap-4">
-        <p className="text-sm text-muted-foreground">{live ? 'Sending… keep this tab open. Closing it pauses the send; open the campaign again to resume.' : 'Paused.'}</p>
-        {!live && <button type="button" className={button} onClick={() => void drain()}>Resume sending</button>}
+        <p className="text-sm text-muted-foreground">{live ? (batchLeft !== null ? `Sending this batch, ${int(Math.max(batchLeft, 0))} to go… keep this tab open.` : 'Sending… keep this tab open. Closing it pauses the send; open the campaign again to resume.') : campaign.paused ? 'Paused. Send the next batch when you are ready.' : 'Paused.'}</p>
+        {live && <button type="button" className={secondary} disabled={!!busy} onClick={() => void pause()}>Pause</button>}
         <button type="button" className={secondary} onClick={() => void cancel()}>Stop sending</button>
+      </div>}
+      {sending && !live && <div className="flex flex-wrap items-end gap-4">
+        <BatchSize label="Send the next" value={nextBatch} onChange={v => setNextBatch(v === 'all' ? 50 : v)} />
+        <button type="button" className={button} disabled={!!busy} onClick={() => void drain(nextBatch)}>Send next {int(nextBatch)}</button>
+        <button type="button" className={secondary + ' h-9'} disabled={!!busy} onClick={() => void drain(undefined, true)}>Resume all ({int(c.queued + c.sending)})</button>
       </div>}
       {failures.length > 0 && <details className="text-sm"><summary className="cursor-pointer">{int(c.failed)} failed {c.failed === 1 ? 'address' : 'addresses'}{c.failed > failures.length && `, first ${int(failures.length)} shown`}</summary>
         <ul className="mt-2 divide-y divide-border border-y border-border text-xs text-muted-foreground">{failures.map(f => <li key={f.email} className="py-2"><span className="text-foreground">{f.email}</span> · {f.error}</li>)}</ul></details>}
@@ -202,7 +226,11 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
         <div className={frame}>
           {!locked && <div className="flex flex-wrap gap-2 border-b border-border p-2">
             <select aria-label="Start from a template" className={tool} value="" onChange={e => applyTemplate(e.target.value)}><option value="">Template…</option>{TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
-            <select aria-label="Insert a block" className={tool} value="" onChange={e => { const s = SNIPPETS.find(x => x.label === e.target.value); if (s) editor.current?.insert(s.html); }}><option value="">Insert block…</option>{SNIPPETS.map(s => <option key={s.label}>{s.label}</option>)}</select>
+            <select aria-label="Insert a block" className={tool} value="" onChange={e => { const [kind, id] = e.target.value.split(':'); const html = kind === 'button' ? buttonSnippet(id, lang) : SNIPPETS.find(x => x.label === id)?.html; if (html) editor.current?.insert(html); }}>
+              <option value="">Insert block…</option>
+              <optgroup label="Blocks">{SNIPPETS.map(s => <option key={s.label} value={`block:${s.label}`}>{s.label}</option>)}</optgroup>
+              <optgroup label={`Buttons (${LOCALE_NAMES[lang]})`}>{BUTTON_SNIPPETS.map(b => <option key={b.id} value={`button:${b.id}`}>{b.label[lang]}</option>)}</optgroup>
+            </select>
             <select aria-label="Insert a merge tag" className={tool} value="" onChange={e => e.target.value && editor.current?.insert(e.target.value)}><option value="">Merge tag…</option>{TAG_SNIPPETS.map(t => <option key={t.html} value={t.html}>{t.label} {t.html}</option>)}</select>
             <select aria-label="Insert a brand color" className={tool} value="" onChange={e => e.target.value && editor.current?.insert(e.target.value)}><option value="">Brand color…</option>{Object.entries(EMAIL_COLORS).map(([k, v]) => <option key={k} value={v}>{COLOR_NAMES[k as keyof typeof EMAIL_COLORS]} {v}</option>)}</select>
           </div>}
@@ -243,9 +271,11 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
           <p className="text-sm font-medium">Send “{draft.name}” to {int(count?.reachable ?? 0)} {count?.reachable === 1 ? 'person' : 'people'} with {info.label}, from {info.from}?</p>
           <ul className="grid gap-1 text-xs text-muted-foreground">
             <li>Audience: {describeAudience(audience)} · {int(count?.byLocale.en ?? 0)} get English, {int(count?.byLocale.vi ?? 0)} get Vietnamese{!hasVersion(content, 'vi') && ' (falls back to English)'}.</li>
-            <li>The email is locked once sending starts. Sending can be stopped, but sent emails can’t be recalled.</li>
+            <li>The email is locked once sending starts. Sending can be paused or stopped, but sent emails can’t be recalled.</li>
+            {startBatch !== 'all' && <li>Sends to the first {int(startBatch)}, then pauses. Send the next batch from this page when you are ready.</li>}
             {!info.bulkAllowed && <li className="text-[var(--console-amber)]">This goes through Cloudflare Email, which is meant for one-to-one mail.</li>}
           </ul>
+          <BatchSize label="How to send" value={startBatch} onChange={setStartBatch} allowAll />
           <label className="grid max-w-xs gap-2 text-sm">Type SEND to confirm<input className={field} value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" /></label>
           <div className="flex flex-wrap gap-4"><button type="button" className={button} disabled={!canSend || typed !== 'SEND' || !!busy} onClick={() => void start()}>{busy === 'start' ? 'Starting…' : 'Send now'}</button><button type="button" className={secondary + ' h-9'} disabled={!!busy} onClick={() => { setConfirming(false); setTyped(''); }}>Cancel</button></div>
         </div>}

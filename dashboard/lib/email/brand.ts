@@ -60,14 +60,14 @@ export const FOOTER: Record<Locale, { tagline: string; sentTo: string; why: stri
   en: {
     tagline: 'Vietnamese meal tracking, without the guesswork.',
     sentTo: 'This email was sent to',
-    why: 'You’re getting it because you have a Kallo account. Don’t want these?',
+    why: 'You’re getting it because you signed up for Kallo. Don’t want these?',
     unsubscribe: 'Unsubscribe',
     defaultName: 'there',
   },
   vi: {
     tagline: 'Theo dõi bữa ăn Việt, không còn phải đoán.',
     sentTo: 'Email này được gửi tới',
-    why: 'Bạn nhận được vì có tài khoản Kallo. Không muốn nhận nữa?',
+    why: 'Bạn nhận được vì đã đăng ký Kallo. Không muốn nhận nữa?',
     unsubscribe: 'Hủy đăng ký',
     defaultName: 'bạn',
   },

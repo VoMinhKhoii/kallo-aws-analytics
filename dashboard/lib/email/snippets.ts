@@ -1,6 +1,8 @@
 import { EMAIL_COLORS as C, FONT_SANS, FONT_SERIF, SECTION_BREAK, SITE_URL } from './brand';
 import type { CampaignContent } from './render';
 import type { AudienceInput } from './input';
+import type { Locale } from './brand';
+import { presetAudience } from './sql-presets';
 
 // Building blocks the editor inserts at the cursor. Inline styles and tables
 // only: that is what Gmail, Apple Mail and Outlook all render the same way.
@@ -46,6 +48,25 @@ export const SNIPPETS: { label: string; html: string }[] = [
   { label: 'Divider', html: `<hr style="border:0;border-top:1px solid ${C.border};margin:28px 0" />` },
   { label: 'Small print', html: `<p class="k-muted" style="margin:24px 0 0;font-family:${FONT_SERIF};font-size:14px;line-height:22px;color:${C.muted}">Small print.</p>` },
 ];
+
+export const APP_STORE_URL = 'https://apps.apple.com/app/id6775761392';
+
+/** Ready-made buttons with real links, worded for the language being edited. */
+export const BUTTON_SNIPPETS: { id: string; label: Record<Locale, string>; url: string }[] = [
+  { id: 'app-store', label: { en: 'Get Kallo on the App Store', vi: 'Tải Kallo trên App Store' }, url: APP_STORE_URL },
+  { id: 'activate', label: { en: 'Activate your account', vi: 'Kích hoạt tài khoản' }, url: APP_STORE_URL },
+  { id: 'open', label: { en: 'Open Kallo', vi: 'Mở Kallo' }, url: APP_STORE_URL },
+  { id: 'log-meal', label: { en: 'Log a meal', vi: 'Ghi bữa ăn' }, url: APP_STORE_URL },
+  { id: 'invite', label: { en: 'Invite friends', vi: 'Mời bạn bè' }, url: APP_STORE_URL },
+  { id: 'web', label: { en: 'Use Kallo on the web', vi: 'Dùng Kallo trên web' }, url: SITE_URL },
+  { id: 'feedback', label: { en: 'Reply with feedback', vi: 'Gửi góp ý' }, url: 'mailto:support@kallo.fit' },
+  { id: 'pricing', label: { en: 'See pricing', vi: 'Xem bảng giá' }, url: `${SITE_URL}/pricing` },
+];
+
+export const buttonSnippet = (id: string, locale: Locale) => {
+  const b = BUTTON_SNIPPETS.find(x => x.id === id)!;
+  return button(b.label[locale], b.url);
+};
 
 export const TAG_SNIPPETS = [
   { label: 'First name', html: '{{name}}' },
@@ -275,6 +296,140 @@ export const TEMPLATES: Template[] = [
           callout('[Câu hỏi của bạn?]', 'Chỉ cần trả lời email này. Một dòng là đủ.'),
           para('Chúng tôi đọc từng câu trả lời.'),
           para('— Đội ngũ Kallo'),
+        ].join('\n'),
+      },
+    },
+  },
+  {
+    id: 'waitlist-out',
+    label: 'Waitlist: Kallo is out',
+    description: 'Tell the waitlist Kallo is live: sign in with the same email to activate the account, the Premium trial and the lucky number.',
+    audience: presetAudience('waitlist'),
+    content: {
+      en: {
+        subject: 'Kallo is out',
+        preheader: 'Sign in with this email to get [7] days of Premium and your lucky number.',
+        html: [
+          heading('Kallo is out'),
+          para('Hi {{name}}, thanks for waiting. Kallo is on the App Store now, and your spot is ready.'),
+          callout('[7] days of Premium', 'Sign in with {{email}} and your account is activated with the trial already on it.'),
+          point('1', 'Get Kallo', 'Download it from the App Store.'),
+          point('2', 'Sign in with this email', 'Use {{email}}, the address you joined the waitlist with. That activates your account.'),
+          point('3', 'Get your lucky number', 'It comes by email after you sign in. We draw a number every week, and the prize is 30 days of Premium.'),
+          buttonSnippet('app-store', 'en'),
+          fine('[When the first draw is and where you announce it.]'),
+        ].join('\n'),
+      },
+      vi: {
+        subject: 'Kallo đã ra mắt',
+        preheader: 'Đăng nhập bằng email này để nhận [7] ngày Premium và con số may mắn.',
+        html: [
+          heading('Kallo đã ra mắt'),
+          para('Chào {{name}}, cảm ơn bạn đã chờ. Kallo đã có trên App Store, và chỗ của bạn đã sẵn sàng.'),
+          callout('[7] ngày Premium', 'Đăng nhập bằng {{email}} là tài khoản được kích hoạt, kèm sẵn thời gian dùng thử.'),
+          point('1', 'Tải Kallo', 'Tải ứng dụng trên App Store.'),
+          point('2', 'Đăng nhập bằng email này', 'Dùng {{email}}, địa chỉ bạn đã đăng ký danh sách chờ. Vậy là tài khoản được kích hoạt.'),
+          point('3', 'Nhận con số may mắn', 'Con số được gửi qua email sau khi bạn đăng nhập. Mỗi tuần chúng tôi quay một số, giải thưởng là 30 ngày Premium.'),
+          buttonSnippet('app-store', 'vi'),
+          fine('[Khi nào quay số lần đầu và công bố ở đâu.]'),
+        ].join('\n'),
+      },
+    },
+  },
+  {
+    id: 'activate',
+    label: 'Activate your account',
+    description: 'For accounts that never logged a meal: one meal is all it takes to start.',
+    audience: presetAudience('never-logged'),
+    content: {
+      en: {
+        subject: 'Your first meal in Kallo, {{name|friend}}',
+        preheader: 'Snap or type one meal and see what is in it.',
+        html: [
+          heading('Log your first meal'),
+          para('Hi {{name}}, your Kallo account is ready, but it has no meals yet. [One line on what they get from the first meal.]'),
+          point('1', 'Open Kallo', 'Sign in with {{email}}.'),
+          point('2', 'Snap or type a meal', '[A real example, like what they had for lunch.]'),
+          point('3', 'See what is in it', 'Calories, protein, carbs and fat, in a few seconds.'),
+          buttonSnippet('log-meal', 'en'),
+          fine('Questions? Just reply to this email.'),
+        ].join('\n'),
+      },
+      vi: {
+        subject: 'Bữa ăn đầu tiên trên Kallo, {{name|bạn}}',
+        preheader: 'Chụp hoặc gõ một bữa ăn và xem trong đó có gì.',
+        html: [
+          heading('Ghi bữa ăn đầu tiên'),
+          para('Chào {{name}}, tài khoản Kallo của bạn đã sẵn sàng nhưng chưa có bữa ăn nào. [Một dòng về điều bạn nhận được từ bữa ăn đầu tiên.]'),
+          point('1', 'Mở Kallo', 'Đăng nhập bằng {{email}}.'),
+          point('2', 'Chụp hoặc gõ một bữa ăn', '[Một ví dụ thật, như bữa trưa hôm nay.]'),
+          point('3', 'Xem trong đó có gì', 'Calo, đạm, tinh bột và chất béo, chỉ trong vài giây.'),
+          buttonSnippet('log-meal', 'vi'),
+          fine('Có câu hỏi? Chỉ cần trả lời email này.'),
+        ].join('\n'),
+      },
+    },
+  },
+  {
+    id: 'lucky-number',
+    label: 'This week’s lucky number',
+    description: 'Announce the winning number and how to claim 30 days of Premium.',
+    audience: presetAudience('lucky-numbers'),
+    content: {
+      en: {
+        subject: 'This week’s lucky number is [42]',
+        preheader: 'Holding it? Here is how to claim 30 days of Premium.',
+        html: [
+          heading('This week’s lucky number'),
+          callout('[42]', 'If this is your number, you win 30 days of Premium.'),
+          para('Hi {{name}}, your lucky number is in the email we sent after you signed in. If it matches, claim your prize:'),
+          point('1', 'Comment the number', 'Write [42] under [our post on Threads].'),
+          point('2', 'Send us a screenshot', 'DM [@kallo.fit] a screenshot of the email with your number.'),
+          point('3', 'We add the Premium', '30 days, on top of any Premium you already have.'),
+          fine('[Claim by date, and where the next draw is announced.]'),
+        ].join('\n'),
+      },
+      vi: {
+        subject: 'Con số may mắn tuần này là [42]',
+        preheader: 'Bạn có con số này? Đây là cách nhận 30 ngày Premium.',
+        html: [
+          heading('Con số may mắn tuần này'),
+          callout('[42]', 'Nếu đây là con số của bạn, bạn nhận được 30 ngày Premium.'),
+          para('Chào {{name}}, con số may mắn của bạn nằm trong email chúng tôi gửi sau khi bạn đăng nhập. Nếu trùng, hãy nhận giải:'),
+          point('1', 'Bình luận con số', 'Viết [42] dưới [bài đăng trên Threads].'),
+          point('2', 'Gửi ảnh chụp màn hình', 'Nhắn tin cho [@kallo.fit] ảnh chụp email có con số của bạn.'),
+          point('3', 'Chúng tôi thêm Premium', '30 ngày, cộng thêm vào Premium bạn đang có.'),
+          fine('[Hạn nhận giải, và nơi công bố lần quay tiếp theo.]'),
+        ].join('\n'),
+      },
+    },
+  },
+  {
+    id: 'mission-nudge',
+    label: 'Mission nudge',
+    description: 'Optional nudge for people with a mission still pending. Kallo already sends its own reminders, so use this only for an extra push.',
+    audience: presetAudience('mission-pending'),
+    content: {
+      en: {
+        subject: 'Your mission ends [Sunday]',
+        preheader: '[A few] meals left to finish it.',
+        html: [
+          heading('Finish your mission'),
+          para('Hi {{name}}, your launch mission is still open. [What is left, e.g. log 3 more meals by Sunday.]'),
+          callout('[Prize]', '[What finishing the mission gets them.]'),
+          buttonSnippet('log-meal', 'en'),
+          fine('Kallo also sends you a reminder before the mission ends.'),
+        ].join('\n'),
+      },
+      vi: {
+        subject: 'Nhiệm vụ của bạn kết thúc vào [Chủ nhật]',
+        preheader: 'Còn [vài] bữa ăn nữa là xong.',
+        html: [
+          heading('Hoàn thành nhiệm vụ'),
+          para('Chào {{name}}, nhiệm vụ ra mắt của bạn vẫn đang mở. [Còn lại gì, ví dụ ghi thêm 3 bữa ăn trước Chủ nhật.]'),
+          callout('[Phần thưởng]', '[Hoàn thành nhiệm vụ bạn nhận được gì.]'),
+          buttonSnippet('log-meal', 'vi'),
+          fine('Kallo cũng sẽ nhắc bạn trước khi nhiệm vụ kết thúc.'),
         ].join('\n'),
       },
     },

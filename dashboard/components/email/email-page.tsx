@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { int } from '@/lib/ai-usage/format';
 import { useUrlState } from '@/lib/use-url-state';
 import { useSessionRole } from '@/lib/use-auth';
@@ -13,12 +13,14 @@ import { describeAudience } from '@/lib/email/input';
 import type { Suppression } from '@/lib/email/store';
 import { CampaignEditor } from './campaign-editor';
 import { TemplateGallery } from './template-gallery';
+import { AutomaticEmails } from './auto-emails';
 import { emailApi, when, STATUS_LABEL, STATUS_MARK, type Campaign, type EmailHome, type FailedSend } from './api';
 
 export default function EmailPage() {
   const auth = useSessionRole();
-  const [tab, setTab] = useUrlState('tab', 'campaigns', ['campaigns', 'unsubscribed']);
+  const [tab, setTab] = useUrlState('tab', 'campaigns', ['campaigns', 'automatic', 'unsubscribed']);
   const [openId, setOpenId] = useUrlState('campaign', '');
+  const mayLeave = useRef(() => true);
   const [home, setHome] = useState<EmailHome | null>(null);
   const [open, setOpen] = useState<{ campaign: Campaign; failed: FailedSend[] } | null>(null);
   const [error, setError] = useState(''); const [loading, setLoading] = useState(true);
@@ -52,8 +54,9 @@ export default function EmailPage() {
         {error && <p role="alert" className="text-sm text-foreground mark-bad">{error}</p>}
         {setup && <p className="text-sm text-foreground mark-warn">{setup}</p>}
         {openId ? (open && home ? <CampaignEditor key={open.campaign.id} initial={open.campaign} failed={open.failed} providers={home.providers} testAddress={home.testAddress} onBack={() => setOpenId('')} onChanged={() => void load()} onDuplicate={c => void create({ name: `Copy of ${c.name}`.slice(0, 120), content: c.content, audience: c.audience })} /> : <PageSkeleton title="Campaign" cells={0} charts={1} rows />)
-          : <UrlTabs value={tab} onChange={setTab} items={[{ value: 'campaigns', label: 'Campaigns' }, { value: 'unsubscribed', label: 'Unsubscribed' }]}>
+          : <UrlTabs manual value={tab} onChange={v => { if (mayLeave.current()) setTab(v); }} items={[{ value: 'campaigns', label: 'Campaigns' }, { value: 'automatic', label: 'Automatic emails' }, { value: 'unsubscribed', label: 'Unsubscribed' }]}>
             {tab === 'campaigns' && <Campaigns home={home} loading={loading} onNew={fresh} onOpen={setOpenId} />}
+            {tab === 'automatic' && home && <AutomaticEmails providers={home.providers} testAddress={home.testAddress} mayLeave={mayLeave} />}
             {tab === 'unsubscribed' && <Unsubscribed />}
           </UrlTabs>}
       </>}
@@ -71,7 +74,7 @@ function Campaigns({ home, loading, onNew, onOpen }: { home: EmailHome | null; l
         <thead><tr className="h-9 border-y border-border text-left text-xs text-[var(--console-faint)]"><th className="font-normal">Campaign</th><th className="font-normal">Status</th><th className="font-normal">Audience</th><th className="text-right font-normal">Sent</th><th className="text-right font-normal">Failed</th><th className="pl-6 font-normal">Updated</th></tr></thead>
         <tbody>{home.campaigns.map(c => <tr key={c.id} className="h-12 border-b border-border transition-colors hover:bg-secondary">
           <td className="py-2"><button type="button" className="text-left hover:underline" onClick={() => onOpen(c.id)}>{c.name}</button></td>
-          <td className={STATUS_MARK[c.status]}>{STATUS_LABEL[c.status]}{c.status === 'sending' && <span className="text-xs text-[var(--console-faint)]"> · {int(c.counts.queued + c.counts.sending)} to go</span>}</td>
+          <td className={STATUS_MARK[c.status]}>{c.status === 'sending' && c.paused ? 'Paused' : STATUS_LABEL[c.status]}{c.status === 'sending' && <span className="text-xs text-[var(--console-faint)]"> · {int(c.counts.queued + c.counts.sending)} to go</span>}</td>
           <td className="text-muted-foreground">{describeAudience(c.audience)}</td>
           <td className="text-right tabular">{c.status === 'draft' ? '—' : int(c.counts.sent)}</td>
           <td className="text-right tabular">{c.status === 'draft' ? '—' : int(c.counts.failed)}</td>
