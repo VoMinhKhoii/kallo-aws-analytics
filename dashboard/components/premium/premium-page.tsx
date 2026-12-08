@@ -54,7 +54,7 @@ export default function PremiumPage() {
             ? <LazySeriesChart bare compact height={300} integer partialLast={false} title="Free Premium ending per day" rows={data.endingByDay} series={[{key:'ending',label:'Ending, next 14 days',color:'var(--console-data)'}]} />
             : <LazySeriesChart bare compact height={300} integer title="Per day, last 30 days" rows={data.trend} series={[metric === 'free' ? {key:'freeStarted',label:'Free Premium given',color:'var(--console-data)'} : metric === 'paying' ? {key:'paidStarted',label:'New paying accounts',color:'var(--console-data)'} : {key:'upgraded',label:'Upgraded while free',color:'var(--console-data)'}]} />}
         </MetricTabs>
-        <div className="max-w-2xl"><MetricSection title="Welcome offer"><OfferEditor key={JSON.stringify(data.offer)} offer={data.offer} onSaved={onSaved} /></MetricSection></div>
+        <div className="max-w-2xl"><MetricSection title="Welcome offer"><OfferEditor key={JSON.stringify([data.offer.enabled, data.offer.days, data.offer.autoOffAt])} offer={data.offer} onSaved={onSaved} /></MetricSection></div>
         <div className="max-w-2xl"><MetricSection title="Launch"><LaunchEditor key={JSON.stringify(data.launch)} launch={data.launch} trialDays={data.offer.days} onSaved={onSaved} /></MetricSection></div>
       </div>}
       {data && tab === 'give' && <div className="max-w-2xl"><GiveEditor onSaved={onSaved} /></div>}

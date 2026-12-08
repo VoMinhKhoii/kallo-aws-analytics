@@ -119,19 +119,24 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
     void drain(startBatch === 'all' ? undefined : startBatch);
   }
   // With a limit, sends up to that many emails, then pauses until the founder sends the next batch.
-  async function drain(limit?: number) {
+  // Without one it sends everybody, but stops when the campaign is paused, here or in another tab; `resume` lifts that pause.
+  async function drain(limit?: number, resume = false) {
     if (draining.current) return;
     draining.current = true; setLive(true); setError(''); setNotice('');
     let left = limit;
+    let failed = 0;
     setBatchLeft(left ?? null);
     try {
       let throttles = 0;
       while (draining.current && (left === undefined || left > 0)) {
-        const r = await emailApi<{ claimed: number; done: number; throttled: string | null; stalled: boolean; campaign: Campaign }>('', { action: 'deliver', id: campaign.id, ...(left === undefined ? {} : { limit: left }) });
+        const r = await emailApi<{ claimed: number; done: number; failed: number; throttled: string | null; stalled: boolean; campaign: Campaign }>('', { action: 'deliver', id: campaign.id, ...(left === undefined ? (resume ? { resume: true } : {}) : { limit: left }) });
+        resume = false;
+        failed += r.failed;
         setCampaign(r.campaign);
         if (left !== undefined) { left -= r.done; setBatchLeft(left); }
         if (r.campaign.status !== 'sending') break;
-        if (left !== undefined && left <= 0) { setNotice(`Sent the batch of ${int(limit!)}. Paused until you send the next one.`); break; }
+        if (left === undefined && r.campaign.paused) break;
+        if (left !== undefined && left <= 0) { setNotice(`${failed ? `Batch of ${int(limit!)} done: ${int(limit! - failed)} sent, ${int(failed)} failed.` : `Sent the batch of ${int(limit!)}.`} Paused until you send the next one.`); break; }
         // About a minute of throttling in a row is a quota, not a burst: stop and say so.
         throttles = r.stalled ? throttles + 1 : 0;
         if (throttles >= MAX_THROTTLES) { setError(`Sending paused: ${r.throttled}. The sender is refusing more email for now; resume later.`); break; }
@@ -197,7 +202,7 @@ export function CampaignEditor({ initial, failed, providers, testAddress, onBack
       {sending && !live && <div className="flex flex-wrap items-end gap-4">
         <BatchSize label="Send the next" value={nextBatch} onChange={v => setNextBatch(v === 'all' ? 50 : v)} />
         <button type="button" className={button} disabled={!!busy} onClick={() => void drain(nextBatch)}>Send next {int(nextBatch)}</button>
-        <button type="button" className={secondary + ' h-9'} disabled={!!busy} onClick={() => void drain()}>Resume all ({int(c.queued + c.sending)})</button>
+        <button type="button" className={secondary + ' h-9'} disabled={!!busy} onClick={() => void drain(undefined, true)}>Resume all ({int(c.queued + c.sending)})</button>
       </div>}
       {failures.length > 0 && <details className="text-sm"><summary className="cursor-pointer">{int(c.failed)} failed {c.failed === 1 ? 'address' : 'addresses'}{c.failed > failures.length && `, first ${int(failures.length)} shown`}</summary>
         <ul className="mt-2 divide-y divide-border border-y border-border text-xs text-muted-foreground">{failures.map(f => <li key={f.email} className="py-2"><span className="text-foreground">{f.email}</span> · {f.error}</li>)}</ul></details>}

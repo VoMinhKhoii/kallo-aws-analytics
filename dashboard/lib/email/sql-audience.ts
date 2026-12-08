@@ -1,5 +1,5 @@
 import 'server-only';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { AppDb } from '@/lib/admin/db/client';
 import { EmailError } from './input';
 import type { QueuedRecipient } from './store';
@@ -23,7 +23,7 @@ export function singleStatement(input: string): string {
   while (i < text.length) {
     const c = text[i];
     const next = text[i + 1];
-    if (c === '-' && next === '-') { const end = text.indexOf('\n', i); i = end < 0 ? text.length : end + 1; continue; }
+    if (c === '-' && next === '-') { while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i++; continue; }
     if (c === '/' && next === '*') {
       let depth = 1; i += 2;
       while (i < text.length && depth) {
@@ -60,9 +60,13 @@ export function singleStatement(input: string): string {
   return query;
 }
 
-/** The statement actually run: the founder's query as a subquery, capped at `limit` rows, each row as JSON. */
-export function wrapAudienceQuery(query: string, limit: number): string {
-  return `SELECT to_jsonb(q) AS r FROM (\n${query}\n) AS q LIMIT ${Math.floor(limit)}`;
+/**
+ * The statement actually run: the founder's query as a subquery, capped at
+ * `limit` rows, each row as JSON. The cap is a bound parameter on purpose: with
+ * one, Postgres takes a single statement only, whatever singleStatement missed.
+ */
+export function wrapAudienceQuery(query: string, limit: number): SQL {
+  return sql`${sql.raw(`SELECT to_jsonb(q) AS r FROM (\n${query}\n) AS q LIMIT `)}${Math.floor(limit)}`;
 }
 
 /** Lowercased, trimmed, valid emails only, one row per address (the first wins). */
@@ -112,7 +116,7 @@ export async function resolveSqlAudience(db: AppDb, text: string, max: number): 
     rows = await db.transaction(async tx => {
       await tx.execute(sql`SET TRANSACTION READ ONLY`);
       await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${SQL_TIMEOUT_MS}`));
-      return (await tx.execute(sql.raw(wrapAudienceQuery(query, max + 1)))) as unknown as { r: Record<string, unknown> }[];
+      return (await tx.execute(wrapAudienceQuery(query, max + 1))) as unknown as { r: Record<string, unknown> }[];
     });
   } catch (error) { throw explain(error); }
   if (rows.length > max) throw new EmailError(`That audience is over ${max.toLocaleString('en')} people. Narrow it down and send in parts.`);

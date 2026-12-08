@@ -159,7 +159,7 @@ test('a dropped connection fails the batch instead of resending it, and an unset
   let calls = 0;
   const dropped = (async () => { calls++; throw new TypeError('network connection lost'); }) as unknown as typeof fetch;
   const result = await deliverBatch(db, campaign, origin, { fetcher: dropped });
-  assert.deepEqual(result, { claimed: 3, done: 3, throttled: null, stalled: false });
+  assert.deepEqual(result, { claimed: 3, done: 3, failed: 3, throttled: null, stalled: false });
   campaign = (await getCampaign(db, id))!;
   assert.deepEqual(campaign.counts, { queued: 0, sending: 0, sent: 0, failed: 3, skipped: 0 });
   assert.equal((await deliverBatch(db, campaign, origin, { fetcher: dropped })).claimed, 0);
@@ -235,7 +235,7 @@ test('a batch Resend rejects for one bad address is split until that address sta
     return body.some(m => m.to[0] === 'p3@example.test') ? Response.json({ message: 'Invalid `to` field' }, { status: 422 }) : Response.json({ data: body.map((_, k) => ({ id: 'm' + k })) });
   }) as unknown as typeof fetch;
   const result = await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher });
-  assert.deepEqual(result, { claimed: 5, done: 5, throttled: null, stalled: false });
+  assert.deepEqual(result, { claimed: 5, done: 5, failed: 1, throttled: null, stalled: false });
   assert.ok(batches.length <= 1 + Math.ceil(Math.log2(5)) * 2, `few calls (${batches.join(',')})`);
   assert.deepEqual((await getCampaign(db, id))!.counts, { queued: 0, sending: 0, sent: 4, failed: 1, skipped: 0 });
 });
@@ -297,6 +297,45 @@ test('send next N claims at most N, counts only what went out, and a paused camp
   assert.deepEqual({ sent: campaign.counts.sent, status: campaign.status }, { sent: 120, status: 'sent' });
   await setPaused(db, id, true);
   assert.equal((await getCampaign(db, id))!.paused, false, 'a finished campaign is never marked paused');
+});
+
+test('a pause in one tab stops the sending loop of another; only a chosen batch or Resume sends on', async () => {
+  env();
+  const db = d1();
+  const id = await createCampaign(db, draft);
+  await startCampaign(db, id, draft, people(10), 'resend', 'x');
+  const { fetcher } = fakeResend();
+  await setPaused(db, id, true);
+
+  const loop = await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher });
+  assert.deepEqual([loop.claimed, (await getCampaign(db, id))!.counts.sent], [0, 0], 'the other tab claims nobody');
+  assert.equal((await getCampaign(db, id))!.paused, true);
+  assert.equal((await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher, limit: 3 })).claimed, 3, 'a chosen batch still goes out');
+  await setPaused(db, id, false);
+  assert.equal((await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher })).claimed, 7);
+});
+
+test('a campaign that starts with a first batch is never open to unlimited sending', async () => {
+  env();
+  const db = d1();
+  const id = await createCampaign(db, draft);
+  await startCampaign(db, id, draft, people(10), 'resend', 'x', { paused: true });
+
+  assert.equal((await getCampaign(db, id))!.paused, true);
+  assert.equal((await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher: fakeResend().fetcher })).claimed, 0);
+});
+
+test('a batch reports how many of its emails failed', async () => {
+  env();
+  const db = d1();
+  const id = await createCampaign(db, draft);
+  await startCampaign(db, id, draft, people(3), 'cloudflare', 'x');
+  const fetcher = (async (_url: string, init: RequestInit) => JSON.parse(String(init.body)).to[0] === 'p1@example.test'
+    ? Response.json({ success: false, errors: [{ code: 1, message: 'no' }] }, { status: 400 })
+    : Response.json({ success: true, result: { message_id: 'm' } })) as unknown as typeof fetch;
+
+  const result = await deliverBatch(db, (await getCampaign(db, id))!, origin, { fetcher, limit: 3 });
+  assert.deepEqual([result.done, result.failed], [3, 1]);
 });
 
 test('saved audiences are created, renamed, re-queried and deleted, and names stay unique', async () => {

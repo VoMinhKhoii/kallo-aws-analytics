@@ -3,14 +3,16 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import type { ReactNode } from 'react';
 
-export function UrlTabs({ value, onChange, items, children }: {
+export function UrlTabs({ value, onChange, items, manual = false, children }: {
   value: string;
   onChange: (value: string) => void;
   items: { value: string; label: string }[];
+  /** Focus alone does not switch, so an onChange that asks a question asks it once. */
+  manual?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <Tabs.Root value={value} onValueChange={onChange} className="grid min-w-0 gap-6">
+    <Tabs.Root value={value} onValueChange={onChange} activationMode={manual ? 'manual' : 'automatic'} className="grid min-w-0 gap-6">
       <Tabs.List aria-label="Sections" className="flex flex-wrap gap-6 border-b border-border">
         {items.map(item => (
           <Tabs.Trigger
