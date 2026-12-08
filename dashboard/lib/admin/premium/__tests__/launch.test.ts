@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import type { AppDb } from '../../db/client';
 import { LaunchError, findLuckyHolders, getLaunchStatus, grantLaunchPrize, parsePrizeResult } from '../../launch/giveaway';
 import { getLaunchSettings, saveLaunchSettings } from '../../launch/settings';
-import { LAUNCH_MISSING, PRIZE_RESULTS, describePrizeResult, launchSettingsInputSchema } from '../../launch/shared';
+import { LAUNCH_MISSING, PRIZE_RESULTS, describePrizeResult, launchSettingsInputSchema, fromVietnamInput, toVietnamInput, vietnamTime } from '../../launch/shared';
 import { undoAction } from '../activity/undo';
 import { getWelcomeOffer } from '../offer/offer';
 
@@ -147,4 +147,13 @@ test('an older launch change cannot be undone while a later one is in force', as
   await undoAction(admin, await idOf('Set the deadline'), 'Wrong date', at(7));
   await undoAction(admin, await idOf('Start'), 'Too early', at(8));
   assert.deepEqual(await getLaunchSettings(db), { startsAt: null, joinEndsAt: null, waitlistBonusDays: 0 });
+});
+
+test('launch times are typed and shown in Vietnam time, whatever zone the computer is in', () => {
+  assert.equal(fromVietnamInput('2026-12-20T09:00'), '2026-12-20T02:00:00.000Z');
+  assert.equal(fromVietnamInput('2026-12-20T00:30'), '2026-12-19T17:30:00.000Z');
+  assert.equal(fromVietnamInput(''), null);
+  assert.equal(toVietnamInput('2026-12-19T17:30:00.000Z'), '2026-12-20T00:30');
+  assert.equal(toVietnamInput(null), '');
+  assert.equal(vietnamTime('2026-12-19T17:30:00.000Z'), '20 Dec 2026, 00:30 Vietnam time');
 });
