@@ -53,7 +53,7 @@ export function GiveawayTab() {
   return <div className="grid max-w-4xl gap-10">
     <MetricSection title="Launch status" error={statusError || null} retry={() => void loadStatus()} action={<button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => void loadStatus()}>Refresh</button>}>
       {!status ? <p className="text-sm text-muted-foreground">Loading…</p> : <div className="grid gap-6">
-        <p className="text-sm">{status.startsAt ? (Date.parse(status.startsAt) <= Date.now() ? `Started ${date(status.startsAt)}` : `Starts ${date(status.startsAt)}`) : 'Not started'}<span className="text-xs text-muted-foreground"> · change it under Overview, Launch</span></p>
+        <p className="text-sm">{status.startsAt ? (Date.parse(status.startsAt) <= Date.now() ? `Started ${date(status.startsAt)}` : `Starts ${date(status.startsAt)}`) : 'Not started'}{status.joinEndsAt && (Date.parse(status.joinEndsAt) <= Date.now() ? ` · joining closed ${date(status.joinEndsAt)}` : ` · joining closes ${date(status.joinEndsAt)}`)}<span className="text-xs text-muted-foreground"> · change it under Overview, Launch</span></p>
         <dl className="grid grid-cols-2 gap-x-8 gap-y-4 text-sm sm:grid-cols-4">
           <div><dt className="text-xs text-[var(--console-faint)]">Enrolled</dt><dd className="tabular text-lg">{int(status.enrolled)}</dd><dd className="text-xs text-muted-foreground">{int(status.fromWaitlist)} from the waitlist</dd></div>
           <div><dt className="text-xs text-[var(--console-faint)]">Welcome emails waiting</dt><dd className="tabular text-lg">{int(status.welcomeWaiting)}</dd></div>

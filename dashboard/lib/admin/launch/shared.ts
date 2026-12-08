@@ -19,6 +19,7 @@ export interface LuckyHolder { userId: string; email: string | null; name: strin
 
 export interface LaunchStatus {
   startsAt: string | null;
+  joinEndsAt: string | null;
   waitlistBonusDays: number;
   trialDays: number | null;
   enrolled: number;
@@ -29,10 +30,11 @@ export interface LaunchStatus {
   missions: { kind: string; status: string; count: number }[];
 }
 
-export interface LaunchSettings { startsAt: string | null; waitlistBonusDays: number }
+export interface LaunchSettings { startsAt: string | null; joinEndsAt: string | null; waitlistBonusDays: number }
 
 export const launchSettingsInputSchema = z.object({
   startsAt: z.union([z.literal('now'), z.iso.datetime({ offset: true, message: 'Pick a real date and time.' }), z.null()]),
+  joinEndsAt: z.iso.datetime({ offset: true, message: 'Pick a real date and time.' }).nullable(),
   waitlistBonusDays: z.coerce.number().int('Days must be a whole number.').min(0, 'At least 0 days.').max(365, 'At most 365 days.'),
   reason: z.string().trim().min(3, 'Say why, in a few words.').max(300, 'Keep the reason under 300 characters.'),
 });

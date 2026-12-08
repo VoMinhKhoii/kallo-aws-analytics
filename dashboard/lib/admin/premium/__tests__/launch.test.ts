@@ -44,7 +44,7 @@ const base = `
   INSERT INTO public.premium_settings (id, welcome_days) VALUES (1, 7);
 `;
 const launch = `
-  ALTER TABLE public.premium_settings ADD COLUMN launch_starts_at timestamptz NULL, ADD COLUMN waitlist_bonus_days integer NOT NULL DEFAULT 0 CHECK (waitlist_bonus_days BETWEEN 0 AND 365);
+  ALTER TABLE public.premium_settings ADD COLUMN launch_starts_at timestamptz NULL, ADD COLUMN launch_join_ends_at timestamptz NULL, ADD COLUMN waitlist_bonus_days integer NOT NULL DEFAULT 0 CHECK (waitlist_bonus_days BETWEEN 0 AND 365);
   CREATE TABLE public.launch_participants (user_id uuid PRIMARY KEY REFERENCES auth.users(id), lucky_number smallint NOT NULL CHECK (lucky_number BETWEEN 1 AND 999), from_waitlist boolean NOT NULL DEFAULT false, enrolled_at timestamptz NOT NULL DEFAULT now(), welcome_email_sent_at timestamptz, prize_granted_at timestamptz, prize_granted_by_email text, prize_email_sent_at timestamptz);
   CREATE TABLE public.launch_missions (id serial PRIMARY KEY, user_id uuid, kind text, status text, starts_at timestamptz, ends_at timestamptz, completed_at timestamptz, reminder_email_sent_at timestamptz, completion_email_sent_at timestamptz, created_at timestamptz DEFAULT now());
   CREATE FUNCTION public.grant_launch_prize(p_email text, p_admin_email text) RETURNS text LANGUAGE plpgsql AS $$
@@ -95,7 +95,7 @@ test('lucky number lookup lists every holder, the prize goes through Kallo’s f
   assert.ok(after.prizeGrantedAt);
 
   const status = await getLaunchStatus(db);
-  assert.deepEqual({ ...status, missions: undefined }, { startsAt: null, waitlistBonusDays: 0, trialDays: 7, enrolled: 2, fromWaitlist: 1, welcomeWaiting: 1, prizesGranted: 1, prizeEmailsWaiting: 1, missions: undefined });
+  assert.deepEqual({ ...status, missions: undefined }, { startsAt: null, joinEndsAt: null, waitlistBonusDays: 0, trialDays: 7, enrolled: 2, fromWaitlist: 1, welcomeWaiting: 1, prizesGranted: 1, prizeEmailsWaiting: 1, missions: undefined });
   assert.deepEqual(status.missions, [{ kind: 'invite_friends', status: 'pending', count: 1 }, { kind: 'log_meals', status: 'completed', count: 1 }, { kind: 'log_meals', status: 'pending', count: 1 }]);
 });
 
@@ -106,18 +106,19 @@ test('without Kallo’s launch migration every launch read and write says so pla
   await assert.rejects(grantLaunchPrize(db, 'ana@example.test', admin.email), missing);
   await assert.rejects(getLaunchStatus(db), missing);
   assert.equal(await getLaunchSettings(db), null);
-  await assert.rejects(saveLaunchSettings(admin, { startsAt: 'now', waitlistBonusDays: 3, reason: 'Launch day' }, { db }), missing);
+  await assert.rejects(saveLaunchSettings(admin, { startsAt: 'now', joinEndsAt: null, waitlistBonusDays: 3, reason: 'Launch day' }, { db }), missing);
   assert.equal((await getWelcomeOffer(db)).days, 7, 'the welcome offer still reads');
 });
 
 test('launch settings save with the admin email and an audit entry, start now uses the server clock, and undo restores only the launch', async () => {
   const { db, pg } = await fixture();
   const now = new Date('2026-12-08T02:00:00.000Z');
-  assert.throws(() => launchSettingsInputSchema.parse({ startsAt: null, waitlistBonusDays: 366, reason: 'too many' }), /At most 365/);
-  const planned = launchSettingsInputSchema.parse({ startsAt: '2026-12-10T01:00:00.000Z', waitlistBonusDays: '3', reason: 'Plan the launch' });
-  assert.deepEqual(await saveLaunchSettings(admin, planned, { db, now: () => now }), { startsAt: '2026-12-10T01:00:00.000Z', waitlistBonusDays: 3 });
-  await saveLaunchSettings(admin, { startsAt: 'now', waitlistBonusDays: 5, reason: 'Go live' }, { db, now: () => now });
-  assert.deepEqual(await getLaunchSettings(db), { startsAt: now.toISOString(), waitlistBonusDays: 5 });
+  assert.throws(() => launchSettingsInputSchema.parse({ startsAt: null, joinEndsAt: null, waitlistBonusDays: 366, reason: 'too many' }), /At most 365/);
+  const planned = launchSettingsInputSchema.parse({ startsAt: '2026-12-10T01:00:00.000Z', joinEndsAt: '2027-01-10T17:00:00.000Z', waitlistBonusDays: '3', reason: 'Plan the launch' });
+  assert.deepEqual(await saveLaunchSettings(admin, planned, { db, now: () => now }), { startsAt: '2026-12-10T01:00:00.000Z', joinEndsAt: '2027-01-10T17:00:00.000Z', waitlistBonusDays: 3 });
+  await assert.rejects(saveLaunchSettings(admin, { startsAt: 'now', joinEndsAt: now.toISOString(), waitlistBonusDays: 3, reason: 'Backwards' }, { db, now: () => now }), /after the start/);
+  await saveLaunchSettings(admin, { startsAt: 'now', joinEndsAt: null, waitlistBonusDays: 5, reason: 'Go live' }, { db, now: () => now });
+  assert.deepEqual(await getLaunchSettings(db), { startsAt: now.toISOString(), joinEndsAt: null, waitlistBonusDays: 5 });
   const [settings] = (await pg.query<{ updated_by_email: string; welcome_days: number }>('SELECT updated_by_email, welcome_days FROM premium_settings')).rows;
   assert.deepEqual(settings, { updated_by_email: admin.email, welcome_days: 7 });
 
@@ -125,10 +126,10 @@ test('launch settings save with the admin email and an audit entry, start now us
   assert.equal(audit.length, 2);
   const live = audit.find(a => a.reason === 'Go live')!;
   assert.deepEqual([live.action, live.scope], ['offer', 'offer']);
-  assert.deepEqual(live.details.launch, { before: { startsAt: '2026-12-10T01:00:00.000Z', waitlistBonusDays: 3 }, after: { startsAt: now.toISOString(), waitlistBonusDays: 5 } });
+  assert.deepEqual(live.details.launch, { before: { startsAt: '2026-12-10T01:00:00.000Z', joinEndsAt: '2027-01-10T17:00:00.000Z', waitlistBonusDays: 3 }, after: { startsAt: now.toISOString(), joinEndsAt: null, waitlistBonusDays: 5 } });
 
   await pg.query('UPDATE premium_settings SET welcome_days = 10');
   await undoAction(admin, live.id, 'Started too early', { db, now: () => now });
-  assert.deepEqual(await getLaunchSettings(db), { startsAt: '2026-12-10T01:00:00.000Z', waitlistBonusDays: 3 });
+  assert.deepEqual(await getLaunchSettings(db), { startsAt: '2026-12-10T01:00:00.000Z', joinEndsAt: '2027-01-10T17:00:00.000Z', waitlistBonusDays: 3 });
   assert.equal((await getWelcomeOffer(db)).days, 10, 'undoing a launch change leaves the welcome offer alone');
 });

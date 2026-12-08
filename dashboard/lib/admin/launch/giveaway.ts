@@ -55,7 +55,7 @@ export async function grantLaunchPrize(db: AppDb, email: string, adminEmail: str
 
 export async function getLaunchStatus(db: AppDb): Promise<LaunchStatus> {
   try {
-    const [settings] = (await db.execute(sql`SELECT launch_starts_at, waitlist_bonus_days, welcome_days FROM public.premium_settings WHERE id = 1`)) as unknown as { launch_starts_at: string | Date | null; waitlist_bonus_days: number; welcome_days: number }[];
+    const [settings] = (await db.execute(sql`SELECT launch_starts_at, launch_join_ends_at, waitlist_bonus_days, welcome_days FROM public.premium_settings WHERE id = 1`)) as unknown as { launch_starts_at: string | Date | null; launch_join_ends_at: string | Date | null; waitlist_bonus_days: number; welcome_days: number }[];
     const [counts] = (await db.execute(sql`
       SELECT count(*)::int AS enrolled,
         count(*) FILTER (WHERE from_waitlist)::int AS from_waitlist,
@@ -69,6 +69,7 @@ export async function getLaunchStatus(db: AppDb): Promise<LaunchStatus> {
     `)) as unknown as { kind: string; status: string; n: number }[];
     return {
       startsAt: iso(settings?.launch_starts_at ?? null),
+      joinEndsAt: iso(settings?.launch_join_ends_at ?? null),
       waitlistBonusDays: settings?.waitlist_bonus_days ?? 0,
       trialDays: settings?.welcome_days ?? null,
       enrolled: counts.enrolled,
