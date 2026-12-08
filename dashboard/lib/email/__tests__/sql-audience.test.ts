@@ -30,7 +30,7 @@ async function fixture() {
     CREATE TABLE public.meals (id serial PRIMARY KEY, user_id uuid, logged_at timestamptz NOT NULL, is_backfilled boolean DEFAULT false);
     CREATE TABLE public.friendships (requested_by uuid, status text, accepted_at timestamptz);
     CREATE TABLE public.waitlist_signups (id serial PRIMARY KEY, email text NOT NULL, locale text NOT NULL, source text, confirmed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
-    CREATE TABLE public.launch_participants (user_id uuid PRIMARY KEY, lucky_number smallint CHECK (lucky_number BETWEEN 1 AND 600), from_waitlist boolean, enrolled_at timestamptz DEFAULT now(), welcome_email_sent_at timestamptz, prize_granted_at timestamptz, prize_granted_by_email text, prize_email_sent_at timestamptz);
+    CREATE TABLE public.launch_participants (user_id uuid PRIMARY KEY, lucky_number smallint CHECK (lucky_number BETWEEN 1 AND 999), from_waitlist boolean, enrolled_at timestamptz DEFAULT now(), welcome_email_sent_at timestamptz, prize_granted_at timestamptz, prize_granted_by_email text, prize_email_sent_at timestamptz);
     CREATE TABLE public.launch_missions (id serial PRIMARY KEY, user_id uuid, kind text, status text, starts_at timestamptz, ends_at timestamptz, completed_at timestamptz, reminder_email_sent_at timestamptz, completion_email_sent_at timestamptz, created_at timestamptz DEFAULT now());
     CREATE TABLE public.writes (n int);
     CREATE FUNCTION public.sneaky() RETURNS int LANGUAGE sql AS $$ INSERT INTO public.writes VALUES (1) RETURNING n $$;

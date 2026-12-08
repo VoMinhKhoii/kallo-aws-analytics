@@ -45,7 +45,7 @@ const base = `
 `;
 const launch = `
   ALTER TABLE public.premium_settings ADD COLUMN launch_starts_at timestamptz NULL, ADD COLUMN waitlist_bonus_days integer NOT NULL DEFAULT 0 CHECK (waitlist_bonus_days BETWEEN 0 AND 365);
-  CREATE TABLE public.launch_participants (user_id uuid PRIMARY KEY REFERENCES auth.users(id), lucky_number smallint NOT NULL CHECK (lucky_number BETWEEN 1 AND 600), from_waitlist boolean NOT NULL DEFAULT false, enrolled_at timestamptz NOT NULL DEFAULT now(), welcome_email_sent_at timestamptz, prize_granted_at timestamptz, prize_granted_by_email text, prize_email_sent_at timestamptz);
+  CREATE TABLE public.launch_participants (user_id uuid PRIMARY KEY REFERENCES auth.users(id), lucky_number smallint NOT NULL CHECK (lucky_number BETWEEN 1 AND 999), from_waitlist boolean NOT NULL DEFAULT false, enrolled_at timestamptz NOT NULL DEFAULT now(), welcome_email_sent_at timestamptz, prize_granted_at timestamptz, prize_granted_by_email text, prize_email_sent_at timestamptz);
   CREATE TABLE public.launch_missions (id serial PRIMARY KEY, user_id uuid, kind text, status text, starts_at timestamptz, ends_at timestamptz, completed_at timestamptz, reminder_email_sent_at timestamptz, completion_email_sent_at timestamptz, created_at timestamptz DEFAULT now());
   CREATE FUNCTION public.grant_launch_prize(p_email text, p_admin_email text) RETURNS text LANGUAGE plpgsql AS $$
   DECLARE uid uuid; granted timestamptz;

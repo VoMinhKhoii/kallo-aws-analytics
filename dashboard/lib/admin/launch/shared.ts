@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const LAUNCH_MISSING = 'The launch tables are not in the database yet.';
-export const MAX_LUCKY_NUMBER = 600;
+export const MAX_LUCKY_NUMBER = 999;
 
 export const PRIZE_RESULTS = ['granted', 'no_account', 'not_enrolled', 'already_granted'] as const;
 export type PrizeResult = (typeof PRIZE_RESULTS)[number];
