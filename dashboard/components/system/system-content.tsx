@@ -37,12 +37,13 @@ export function System({win, setWin}: {win: string; setWin: (v: string) => void}
   const avg = mean('instances'), cpu = mean('cpu_p95'), startup = mean('startup_p95_ms');
   const p95 = monitoring.data?.window_p95_ms ?? weightedPercentile(points, 'p95_ms', .95), p99 = monitoring.data?.window_p99_ms ?? weightedPercentile(points, 'p99_ms', .99);
   const pctile = monitoring.data?.window_p95_ms != null ? 'Window percentile' : 'Request-weighted percentile of interval percentiles';
-  const appP95 = monitoring.data?.window_app_p95_ms ?? weightedPercentile(points, 'app_p95_ms', .95), appP99 = monitoring.data?.window_app_p99_ms ?? weightedPercentile(points, 'app_p99_ms', .99);
+  // Interval percentiles cannot reconstruct the visitor distribution.
+  const appP95 = monitoring.data?.window_app_p95_ms, appP99 = monitoring.data?.window_app_p99_ms;
   const tabs: MetricTab[] = [
     {key: 'requests', label: 'Requests', value: monitoring.data ? compact(requests) : '—', title: int(requests)},
     {key: 'errors', label: '5xx rate', value: requests ? pct(errors / requests) : '—', title: `${int(errors)} of ${int(requests)} requests returned 5xx`},
-    {key: 'latency', label: 'p95 latency', value: ms(p95), title: `${pctile}. p99 ${ms(p99)}`},
-    {key: 'app', label: 'App p95', value: ms(appP95), title: `Real visitors only: no meal analysis or label scans, no uptime checks, crawlers or SEO tools. p99 ${ms(appP99)}`},
+    {key: 'latency', label: 'p95 latency', value: ms(p95), title: `All Cloud Run requests. ${pctile}. p99 ${ms(p99)}`},
+    {key: 'app', label: 'App p95', value: ms(appP95), title: `Real visitors across the selected window. Excludes AI routes, cron, bots and uptime checks. p99 ${ms(appP99)}`},
     {key: 'instances', label: 'Avg instances', value: avg == null ? '—' : decimal(avg, 2)},
     {key: 'cpu', label: 'Avg CPU p95', value: cpu == null ? '—' : pct(cpu, 0)},
     {key: 'startup', label: 'Avg startup p95', value: ms(startup)},
