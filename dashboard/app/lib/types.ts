@@ -276,7 +276,7 @@ export type CloudRunSystemPoint = {
   normal_p50_ms?: number;
   normal_p95_ms?: number;
   normal_p99_ms?: number;
-  /** Real visitors, no AI routes, no bots (log-based metric kallo_app_latency). */
+  /** Real visitors, excluding AI routes, cron, bots and uptime checks (log-based metric kallo_app_latency). */
   app_p50_ms?: number;
   app_p95_ms?: number;
   app_p99_ms?: number;
@@ -295,6 +295,7 @@ export type CloudMonitoringResponse = {
   from: string;
   to: string;
   alignment_seconds: number;
+  /** Full-window percentiles for all Cloud Run requests and filtered App traffic. */
   window_p95_ms?: number | null;
   window_p99_ms?: number | null;
   window_app_p95_ms?: number | null;
