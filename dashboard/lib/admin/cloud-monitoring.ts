@@ -47,7 +47,8 @@ async function collectMonitoring(from: string, to: string): Promise<CloudMonitor
       if (!r.ok) throw new Error('Google Monitoring could not read ' + field + '.');
       const body = await r.json() as { timeSeries?: GoogleSeries[]; nextPageToken?: string };
       for (const series of body.timeSeries || []) for (const point of series.points || []) {
-        const timestamp = point.interval.endTime;
+        // All window reducers describe the same interval, regardless of timestamp formatting.
+        const timestamp = destination === windowRows ? end : point.interval.endTime;
         const row = destination.get(timestamp) || { timestamp };
         const value = Number(point.value.doubleValue ?? point.value.int64Value ?? 0);
         if (count) { row.request_count = (row.request_count || 0) + value; if (series.metric?.labels?.response_code_class?.startsWith('5')) row.error_count = (row.error_count || 0) + value; }
@@ -72,7 +73,7 @@ async function collectMonitoring(from: string, to: string): Promise<CloudMonitor
     collect('memory_p95','run.googleapis.com/container/memory/utilizations','ALIGN_SUM','REDUCE_PERCENTILE_95'),
     collect('instances','run.googleapis.com/container/instance_count','ALIGN_MEAN','REDUCE_SUM'),
   ]);
-  const [window] = windowRows.values();
+  const window = windowRows.get(end);
   return {
     source: 'google-cloud-monitoring', delivery_source: 'cloudflare-direct', project, service, location,
     from, to, alignment_seconds: alignment, collected_at: new Date().toISOString(),

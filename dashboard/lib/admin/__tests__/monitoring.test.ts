@@ -20,7 +20,10 @@ test('Monitoring preserves distribution weights and combines request/error count
     if (Number(url.searchParams.get('aggregation.alignmentPeriod')!.slice(0,-1)) >= 86400) {
       const p95 = url.searchParams.get('aggregation.crossSeriesReducer') === 'REDUCE_PERCENTILE_95';
       const app = url.searchParams.get('filter')!.includes('kallo_app_latency');
-      return Response.json({timeSeries:[series(app ? (p95 ? .347 : .915) : (p95 ? 254 : 745))]});
+      const windowSeries = series(app ? (p95 ? .347 : .915) : (p95 ? 254 : 745));
+      // The two metrics can report the same instant with different precision.
+      if (app) windowSeries.points[0].interval.endTime = timestamp.replace('Z', '.000Z');
+      return Response.json({timeSeries:[windowSeries]});
     }
     // The real-visitor latency is a log-based metric recorded in seconds.
     if (url.searchParams.get('filter')!.includes('kallo_app_latency')) return Response.json({timeSeries:[series(0.25)]});
