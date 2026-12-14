@@ -13,19 +13,54 @@ export async function loadTrace(db: AppDb, id: string): Promise<TraceDetail | nu
   if (d1 && !captureIncomplete(d1)) return d1;
   // A D1 send can be lost (Cloud Run throttles CPU once a response ends); the stdout capture is the next copy.
   const logging = await loadLoggingDetail(row, billed);
-  return selectCapture(logging ?? d1, () => loadPostgresDetail(db, row, true));
+  return selectCapture(preferCapture(d1, logging), () => loadPostgresDetail(db, row, true));
 }
 export function captureIncomplete(detail: Pick<TraceDetail, 'status' | 'completeness'>): boolean {
   const c = detail.completeness;
   return c.truncated || c.callsLogged < c.callsBilled ||
     (['success','completed'].includes(detail.status) && c.stagesFound < c.stagesExpected);
 }
-export async function selectCapture(logging: TraceDetail | null, fallback: () => Promise<TraceDetail>): Promise<TraceDetail> {
-  if (logging && !captureIncomplete(logging)) return logging;
-  const detail = await fallback();
-  // Logging ingestion can still be in flight. Retry boundedly even if Postgres is terminal.
-  if (logging) detail.completeness.truncated = true;
-  return detail;
+function hasEvents(detail: TraceDetail) {
+  return detail.completeness.stagesFound > 0 || detail.completeness.callsLogged > 0;
+}
+
+export function preferCapture(first: TraceDetail | null, second: TraceDetail | null): TraceDetail | null {
+  if (!first || !second) return first ?? second;
+  if (hasEvents(first) !== hasEvents(second)) return hasEvents(first) ? first : second;
+  if (!captureIncomplete(first)) return first;
+  if (!captureIncomplete(second)) return second;
+  const a = first.completeness, b = second.completeness;
+  if (a.stagesFound !== b.stagesFound) return a.stagesFound > b.stagesFound ? first : second;
+  if (a.callsLogged !== b.callsLogged) return a.callsLogged > b.callsLogged ? first : second;
+  return a.truncated && !b.truncated ? second : first;
+}
+
+function remainingAttempts(capture: TraceDetail, pg: TraceDetail) {
+  const { callsLogged, callsBilled } = capture.completeness;
+  if (callsLogged >= callsBilled || pg.completeness.callsLogged || pg.calls.length !== callsBilled) return [];
+  const remaining = [...pg.calls];
+  for (const call of capture.calls) {
+    const index = remaining.findIndex(b => b.model === call.model && b.inputTokens === call.inputTokens &&
+      b.outputTokens === call.outputTokens && b.latencyMs === call.latencyMs);
+    if (index < 0) return [];
+    remaining.splice(index, 1);
+  }
+  return remaining;
+}
+
+export async function selectCapture(capture: TraceDetail | null, fallback: () => Promise<TraceDetail>): Promise<TraceDetail> {
+  if (!capture) return fallback();
+  if (!captureIncomplete(capture)) return capture;
+  let pg: TraceDetail | null = null;
+  try {
+    pg = await fallback();
+  } catch (error) {
+    if (!hasEvents(capture)) throw error;
+    console.error('[traces] Legacy lookup failed, using partial capture');
+  }
+  const chosen = pg && !hasEvents(capture) ? pg : preferCapture(capture, pg)!;
+  const calls = chosen === capture && pg ? [...capture.calls, ...remainingAttempts(capture, pg)] : chosen.calls;
+  return { ...chosen, calls, completeness: { ...chosen.completeness, truncated: true } };
 }
 export function graphDetail(detail: TraceDetail): TraceGraphDetail {
   const bytes = (v: unknown) => v == null ? 0 : Buffer.byteLength(JSON.stringify(v));
@@ -75,6 +110,10 @@ async function payloadRequest(db:AppDb,id:string) {
 export async function selectedPayload(db: AppDb, id: string, source: TraceDetail['source'], kind: 'stage' | 'call', node: string) {
   const request = await payloadRequest(db,id);
   if (!request) return null;
+  if (kind === 'call' && node.startsWith('budget:')) {
+    const [row] = await db.execute(sql`SELECT id FROM public.analysis_model_budget_events WHERE request_id=${id} AND id::text=${node.slice(7)} AND request_count=0`);
+    return row ? {payload: {prompt:null,response:null}, status: String(request.status)} : null;
+  }
   if (source !== 'postgres') {
     const found = await (source === 'd1' ? loadD1Payload : loadLoggingPayload)(request, node, kind);
     if (!found) return null;
@@ -84,10 +123,6 @@ export async function selectedPayload(db: AppDb, id: string, source: TraceDetail
   if (kind === 'stage') {
     const [row] = await db.execute(sql`SELECT input_json,output_json FROM public.pipeline_stage_logs WHERE request_id=${id}::uuid AND id::text=${node}`);
     return row ? {payload: {input: row.input_json, output: row.output_json}, status: String(request.status)} : null;
-  }
-  if (node.startsWith('budget:')) {
-    const [row] = await db.execute(sql`SELECT id FROM public.analysis_model_budget_events WHERE request_id=${id} AND id::text=${node.slice(7)} AND request_count=0`);
-    return row ? {payload: {prompt:null,response:null}, status: String(request.status)} : null;
   }
   const [row] = await db.execute(sql`SELECT coalesce(c.prompt_rendered,p.template_sample) AS prompt,c.response_raw AS response,
     c.prompt_rendered IS NULL AND p.template_sample IS NOT NULL AS template
