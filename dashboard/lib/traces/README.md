@@ -39,7 +39,7 @@ All three trace endpoints require a founder session. Types are client-safe in
   graph is tested below 40 KiB; exceptionally large attempt counts, summary
   item lists or error messages may exceed that target. Postgres graph loads
   omit call text and non-assembly stage JSON at the SQL boundary.
-- `GET /api/traces/:uuid/payload?node=<stageKey|callId>` returns `TracePayload`:
+- `GET /api/traces/:uuid/payload?node=<stageKey|callId>&source=<d1|logging|postgres>&kind=<stage|call>` returns `TracePayload`:
   `{input,output}` for a stage or `{prompt:string|null,response:string|null,
   promptIsTemplate?:true}` for a call. Exact returned stage keys/call IDs select
   the node; stage keys win a collision. Budget-only calls return null text.
@@ -63,13 +63,20 @@ parallel rescues. New explicit roles remove that ambiguity. Logged calls and
 budget attempts are matched once by model, tokens and a five-second time
 proximity; unmatched budget rows remain `budget:<uuid>` calls.
 
-Both detail and payload share the same Logging-first loader: verify the
-Postgres request exists, then query Logging with a five-second deadline,
-20-page / 3 MB budget, project/service/location/kind/request filtering and
-multipart validation. Unusable/unavailable captures fall back to Postgres;
-usable partial captures retain completeness metadata. Source choice is
-re-evaluated each request and may change if Logging availability changes.
-Expired summaries return 404; Logging is never used to recover them.
+Detail verifies the Postgres request exists and reads Cloudflare D1 first.
+For missing or incomplete captures it also checks Cloud Logging with a
+five-second deadline and a 20-page / 3 MB budget. A complete copy wins.
+Among partial copies the dashboard prefers more stages, then more recorded
+calls. D1 wins a tie with Logging. Legacy Postgres rows can still supply
+a richer trace. Billing rows alone cannot replace recorded stages.
+
+When Postgres has only billing rows, the dashboard pairs recorded calls
+once each by model, input and output tokens, and latency. It adds the
+remaining billed attempts only if every recorded call matches and the
+number of billing rows agrees with the request count. Partial graphs stay
+uncached so a refresh can pick up late events. Payload reads use the graph's
+source and event ID. Budget-only nodes check request ownership in Postgres.
+Expired summaries return 404.
 Legacy full loads retain 64 stages, 128 logged calls and 256 budget attempts,
 with separate cumulative 768 KiB payload caps. Byte sizes/presence survive
 omission; node payload retrieval is independent of those cumulative caps.

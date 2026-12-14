@@ -74,6 +74,8 @@ test('Postgres list and detail work before and after summary expansion with tied
     assert.equal(await selectedPayload(db,otherId,'postgres','stage',id),null);
     assert.ok(await selectedPayload(db,id,'postgres','stage',id));
     assert.equal(await selectedPayload(db,id,'postgres','call','missing'),null);
+    assert.deepEqual((await selectedPayload(db,id,'d1','call','budget:'+otherId))?.payload,{prompt:null,response:null});
+    assert.equal(await selectedPayload(db,otherId,'logging','call','budget:'+otherId),null);
     queryStart=queries.length;
     const statuses=await traceStatuses(db,[id,otherId,'00000000-0000-4000-8000-000000000099']);
     assert.equal(queries.length-queryStart,1);assert.equal(statuses.length,2);assert.equal(statuses[0].durationMs,1000);
