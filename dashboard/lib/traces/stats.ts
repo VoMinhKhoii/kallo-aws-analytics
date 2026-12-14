@@ -5,6 +5,16 @@ export function stageStats(...payloads: unknown[]): Record<string, number | stri
   for (const payload of payloads) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) continue;
     const data = payload as Record<string, unknown>;
+    if (Array.isArray(data.dishes)) {
+      stats.mealItemCount = data.dishes.length;
+      if (data.dishes.every(dish => Array.isArray(dish?.parts))) {
+        stats.ingredientCount = data.dishes.reduce((sum, dish) => sum + dish.parts.length, 0);
+      }
+    }
+    if (Array.isArray(data.accepted) && data.accepted.every(Array.isArray)) {
+      stats.acceptedParts = data.accepted.filter(pool => pool.length > 0).length;
+    }
+    if (Array.isArray(data.failures)) stats.failedParts = data.failures.length;
     const items = data.mealItems ?? data.items;
     if (Array.isArray(items)) {
       stats.mealItemCount = items.length;

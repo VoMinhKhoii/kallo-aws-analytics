@@ -18,15 +18,19 @@ export function matchingRows(payload: TracePayload, assembly?: TracePayload | nu
     return (number(x.mealItemIdx)??0)-(number(y.mealItemIdx)??0)||(number(x.ingredientIdx)??0)-(number(y.ingredientIdx)??0);
   });
   const decomp=decomposition&&'output' in decomposition?record(parse(decomposition.output)):{};
+  const assembled=array(final.mealItems).flatMap(item=>array(record(item).ingredients));
   const ingredients=array(decomp.mealItems??input.mealItems).flatMap(item=>array(record(item).ingredients));
   const pools=Array.isArray(output)?output:array(out.matchResults??out.matches??out.matched);
   const unmatched=array(out.unmatched??out.unmatchedIngredients);
   return [...pools.map((entry,i):MatchingRow=>{
     const row=record(entry), candidates=array(row.candidates), idx=number(row.ingredientIndex)??i;
     const ingredient=record(ingredients[idx]), first=record(record(candidates[0]).info);
-    const name=text(row.ingredientName,record(row.ingredient).canonicalName,record(row.ingredient).name,ingredient.canonicalName,ingredient.name,first.ingredientName)??`Ingredient ${idx+1}`;
+    const part=assembled.length===pools.length?record(assembled[idx]):{};
+    const name=text(part.ingredientName,row.ingredientName,record(row.ingredient).canonicalName,record(row.ingredient).name,ingredient.canonicalName,ingredient.name,first.ingredientName)??`Ingredient ${idx+1}`;
     const verdict=record(verdicts[idx]);
-    const selected=number(row.selectedCandidateIdx,verdict.selectedCandidateIdx);
+    const foodId=text(part.foodCompositionId);
+    const rankById=foodId?candidates.findIndex(c=>record(record(c).info).foodCompositionId===foodId):-1;
+    const selected=number(row.selectedCandidateIdx,verdict.selectedCandidateIdx)??(rankById>=0?rankById:undefined);
     const explicit=record(row.chosenFood??row.chosen??row.match);
     const rejected=['unmatched','rejected','missing'].includes(String(verdict.verdict??row.verdict));
     const chosen=rejected?{}:selected!=null?record(candidates[selected]):Object.keys(explicit).length?explicit:row.matchedName?row:{};

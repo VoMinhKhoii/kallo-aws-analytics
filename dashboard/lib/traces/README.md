@@ -13,11 +13,16 @@ All three trace endpoints require a founder session. Types are client-safe in
   rolling window; its initial end timestamp is signed into subsequent cursors.
   Limit is 1–50; dates span at most 366 days; literal case-insensitive search is
   limited to 160 characters. `model` matches `pipeline_runs.model_call2` exactly.
-  `flags` is a comma-separated AND of `chunked,rescue,fallback,retried,unmatched`.
+  `flags` is a comma-separated AND of `v3,chunked,rescue,fallback,retried,unmatched`.
   SQL applies every filter before the limit and orders by `(created_at,id)`
   descending. HMAC cursors bind all filters and full microsecond positions.
   Replays are excluded; their detail remains accessible by ID. The list is
   limited by the seven-day retention of `pipeline_requests`, even with `w=30d`.
+- The v3 filter and labels use the recorded `single` pipeline version and fall back
+  to the `opus` profile only when the version is absent. V3 estimates dishes and
+  parts, retrieves candidates, checks their identities and assembles the meal.
+  Accepted counts are parts with at least one accepted candidate. A chosen row
+  requires the final ingredient's food ID in that part's candidate pool.
 - Each row adds `modelCall1`, `modelCall2` (`string|null`), `items`, `kcalMid`
   (`number|null`), `error` (`string|null`), `ingredients`, `unmatched`, `attempts`,
   `chunkCount`, `rescueCount`, `fallbacks`, `retries` (`number`). Other existing

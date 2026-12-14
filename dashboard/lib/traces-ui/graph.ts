@@ -21,6 +21,7 @@ export function classifyCall(c:TraceCall, trace:TraceGraphDetail):TraceCall['rol
   const base=Date.parse(trace.createdAt), start=callStart(c,base);
   if(c.afterResponse || (trace.durationMs!==null && start>=trace.durationMs))return 'afterResponse';
   const inside=(name:string)=>{const s=trace.stages.find(s=>s.name===name);return s&&s.durationMs!==null&&start>=time(s.startedAt,base)&&start<time(s.startedAt,base)+s.durationMs;};
+  if(trace.pipelineVersion==='single')return c.role;
   if(c.role==='rescue_call1'||c.role==='rescue_call2')return c.role;
   if(c.roleEvidence==='response')return c.role;
   if(trace.source!=='postgres' && c.role!=='unknown')return c.role;
@@ -51,19 +52,24 @@ export function buildGraph(trace:TraceGraphDetail) {
   const add=(s:Step)=>{nodes.push(s);return s;};
   const edge=(source:string,target:string,options:Partial<Connection>={})=>edges.push({id:`${source}:${target}`,source,target,failed:false,...options});
   const kcal=trace.summary.kcal;const total=kcal===null?'No kcal recorded':`${Math.round(typeof kcal==='number'?kcal:kcal.mid)} kcal`;
+  const single=trace.pipelineVersion==='single';
+  const identities=byRole('identity');
   const selectors=byRole('selector');
-  const stats=(name:string)=>trace.stages.find(s=>s.name===name)?.stats??{};
+  const stages=single?[...trace.stages].reverse():trace.stages;
+  const stats=(name:string)=>stages.find(s=>s.name===name)?.stats??{};
   const decomp=stats('decomposition'), matching=stats('matching'), nutrition=stats('nutrition');
   const parts=(values:string[])=>values.filter(Boolean).join(' · ');
   const field=(v:number|string|null|undefined,label:string)=>v==null?'':label==='items'?plural(Number(v),'item'):`${v} ${label}`;
   const counts=[parts([field(decomp.mealItemCount??decomp.itemCount??(trace.summary.items.length||null),'items'),field(decomp.ingredientCount,'ingr')]),parts([field(matching.ingredientCount,'ingr'),field(matching.matchedCount,'matched')]),parts([plural(Number(nutrition.chunkCount??chunks.length),'chunk'),Number(nutrition.failedChunkCount??chunks.filter(c=>c.every(a=>a.error)).length)>0?`${nutrition.failedChunkCount??chunks.filter(c=>c.every(a=>a.error)).length} failed`:'']),total];
   // Fixed 220 px spine nodes with a 250 px pitch. Child lanes fit below the spine.
+  if(single)counts[2]=parts([field(nutrition.acceptedParts,'accepted'),field(nutrition.failedParts,'failed')]);
+  const titles=single?['Meal estimate','Matching','Identity checks','Assembly']:stageNames.map(name=>name[0].toUpperCase()+name.slice(1));
   const gap=gapWindow(trace);
   const xs=[-250,0,250,500,750,1000];
   // A stage totals the calls drawn under it (by role), so its "n calls · $" adds up to its children;
   // rescue, after-response and unattributed calls count only in their own nodes.
-  const ownRoles:Record<string,string[]>={decomposition:['call1'],matching:['selector'],nutrition:['call2_chunk']};
-  stageNames.forEach((name,i)=>{const stage=trace.stages.find(s=>s.name===name||s.key===name);const calls=stage?sorted.filter(c=>ownRoles[name]?.includes(String(roles.get(c.id)))):[];const step=make(name,stage?'stage':'ghost',name[0].toUpperCase()+name.slice(1),xs[i+1],0,calls,stage?time(stage.startedAt,base):0,stage?.durationMs??null);step.count=stage?(counts[i]||'Not recorded'):'Not recorded';if(name==='matching'&&Number(matching.unmatchedCount)>0)step.warning=` · ${matching.unmatchedCount} unmatched`;step.status=stage?.status??'missing';step.payloadKey=stage?.key;step.error=stage?.error;add(step);});
+  const ownRoles:Record<string,string[]>={decomposition:['call1'],matching:['selector'],nutrition:['call2_chunk','identity']};
+  stageNames.forEach((name,i)=>{const stage=stages.find(s=>s.name===name||s.key===name);const calls=stage?sorted.filter(c=>ownRoles[name]?.includes(String(roles.get(c.id)))):[];const step=make(name,stage?'stage':'ghost',titles[i],xs[i+1],0,calls,stage?time(stage.startedAt,base):0,stage?.durationMs??null);step.count=stage?(counts[i]||'Not recorded'):'Not recorded';if(name==='matching'&&Number(matching.unmatchedCount)>0)step.warning=` · ${matching.unmatchedCount} unmatched`;step.status=stage?.status??'missing';step.payloadKey=stage?.key;step.error=stage?.error;add(step);});
   add({...make('response','response','Response',xs[5],0,[],trace.durationMs??0,0),status:trace.status,error:trace.errorCode??trace.error,count:`${ms(trace.durationMs)} · ${trace.status}${trace.errorCode??trace.error?` · ${trace.errorCode??trace.error}`:''}`});
   const spine=[...stageNames,'response'];
   // Label the edge spanning the largest hole, including intervening missing stages.
@@ -72,7 +78,8 @@ export function buildGraph(trace:TraceGraphDetail) {
   spine.slice(0,-1).forEach((id,i)=>edge(id,spine[i+1],gap.ms>=500&&i===gapEdge?{dashed:true,label:`unaccounted ${ms(gap.ms)}`} : {}));
   const tokens=(calls:TraceCall[])=>{const sum=(key:'inputTokens'|'cachedTokens'|'outputTokens')=>calls.every(c=>c[key]!==null)?calls.reduce((n,c)=>n+(c[key]??0),0):null;return tokenText({inputTokens:sum('inputTokens'),cachedTokens:sum('cachedTokens'),outputTokens:sum('outputTokens')});};
   const child=(s:Step,parent:string)=>{add(s);edge(parent,s.id,{sourceHandle:'bottom',targetHandle:'top'});};
-  byRole('call1').forEach((c,i)=>child({...make(`decomposition.call-${i+1}`,'attempt',`Call 1${i>0 ? " · re-ask" : ""} · ${modelLabel(c.model)}`,xs[1],132+i*96,[c]),count:tokens([c])},'decomposition'));
+  byRole('call1').forEach((c,i)=>child({...make(`decomposition.call-${i+1}`,'attempt',single?modelLabel(c.model):`Call 1${i>0 ? " · re-ask" : ""} · ${modelLabel(c.model)}`,xs[1],132+i*96,[c]),count:tokens([c])},'decomposition'));
+  if(identities.length)child({...make('nutrition.identity','attempt',`${identities.every(c=>c.model===identities[0].model)?modelLabel(identities[0].model):'Checks'} ×${identities.length}`,xs[3],132,identities),count:tokens(identities)},'nutrition');
   if(selectors.length){child({...make('matching.selector','selector',`Selector ×${selectors.length}`,xs[2],132,selectors),count:tokens(selectors)},'matching');}
   if(chunks.length>3){const calls=chunks.flat();child({...make('nutrition.chunks','chunk',`Call 2 ×${chunks.length}`,xs[3],132,calls),count:tokens(calls)},'nutrition');}
   else chunks.forEach((calls,i)=>child({...make(`nutrition.chunk-${i+1}`,'chunk',chunks.length===1?'Call 2':`Call 2 · chunk ${i+1}/${chunks.length}`,xs[3]+i*250,132,calls),status:calls.at(-1)?.error?'error':'success',error:calls.at(-1)?.error,count:`${calls.length>1?`retried ×${calls.length} · `:''}${tokens(calls)}`},'nutrition'));

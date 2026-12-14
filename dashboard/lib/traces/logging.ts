@@ -51,7 +51,8 @@ export function loggingDetail(request: Row, entries: unknown[], billed: number, 
     stats: stageStats(e.input, e.output, e.output?.result), durationMs: e.durationMs ?? null, status: e.status || 'unknown', error: e.error ?? null, input: e.input ?? null, output: e.output ?? null, calls: [],
   }));
   const calls = events.filter(e => e.type === 'llm').map(e => normalizeCall({ ...e, id: e.eventId, createdAt:e.entryTimestamp, has_prompt: e.prompt != null || typeof e.promptVersionId === 'string' }));
-  const result = final.summary || final.result || events.findLast(e => e.type === 'stage' && e.stage === 'assembly')?.output?.result || {};
+  const assembly = events.findLast(e => e.type === 'stage' && e.stage === 'assembly')?.output;
+  const result = final.summary ?? final.result ?? assembly?.result ?? assembly ?? {};
   return assembleDetail({ ...request, ...req, ...final, id: request.id, createdAt: req.startedAt ?? req.createdAt ?? req.entryTimestamp ?? request.created_at }, stages, calls, result, source, billed,
     truncated || incomplete || !events.some(e => e.type === 'request') || !events.some(e => e.type === 'final'));
 }

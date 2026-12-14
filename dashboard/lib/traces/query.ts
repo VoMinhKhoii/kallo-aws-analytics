@@ -7,7 +7,7 @@ import type { TraceList, TraceSummary } from './types';
 const date = z.iso.date();
 export const traceFilters = z.object({
   from: date.optional(), to: date.optional(), w: z.enum(['24h','7d','30d']).optional(),
-  model: z.string().max(160).default(''), flags: z.string().max(100).default('').refine(v => v.split(',').filter(Boolean).every(f => ['chunked','rescue','fallback','retried','unmatched'].includes(f))), status: z.enum(['all', 'pending', 'success', 'error']).default('all'),
+  model: z.string().max(160).default(''), flags: z.string().max(100).default('').refine(v => v.split(',').filter(Boolean).every(f => ['v3','chunked','rescue','fallback','retried','unmatched'].includes(f))), status: z.enum(['all', 'pending', 'success', 'error']).default('all'),
   q: z.string().max(160).default(''), user: z.union([z.string().uuid(), z.literal('')]).default(''), limit: z.coerce.number().int().min(1).max(50).default(25), cursor: z.string().max(2048).optional(),
 }).transform(v => {
   const to = v.to || new Date().toISOString().slice(0,10);
@@ -79,7 +79,9 @@ export function listQuery(f: TraceFilters, columns: Set<string>, after?: { at: s
       ${sql.join(optionalNames.map(name => sql`${col(name)} AS ${sql.identifier(name)}`), sql`, `)}
     FROM enriched r
     WHERE (${f.model}='' OR r.run->>'model_call2'=${f.model})
-      ${sql.join(f.flags.split(',').filter(Boolean).map(flag => sql`AND ${sql.raw(({chunked:'r.chunk_count > 1',rescue:'r.rescue_count > 0',fallback:'r.fallbacks > 0',retried:'r.retries > 0',unmatched:'r.unmatched > 0'} as Record<string,string>)[flag])}`), sql` `)}
+      ${sql.join(f.flags.split(',').filter(Boolean).map(flag => flag === 'v3'
+        ? sql`AND coalesce(r.run->>'pipeline_version'='single',${col('model_profile')}='opus')`
+        : sql`AND ${sql.raw(({chunked:'r.chunk_count > 1',rescue:'r.rescue_count > 0',fallback:'r.fallbacks > 0',retried:'r.retries > 0',unmatched:'r.unmatched > 0'} as Record<string,string>)[flag])}`), sql` `)}
       AND (${f.status}='all' OR r.status=${f.status})
       AND (${f.q}='' OR r.raw_input ILIKE ${escaped} OR ${col('meal_name')} ILIKE ${escaped})
       ${after ? sql`AND (r.created_at,r.id) < (${after.at}::timestamptz,${after.id}::uuid)` : sql``}
@@ -87,7 +89,7 @@ export function listQuery(f: TraceFilters, columns: Set<string>, after?: { at: s
   )
   SELECT r.id::text,to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
     r.status,r.duration_ms,left(r.raw_input,384) AS raw_input,
-    coalesce(r.meal_name,left(r.raw_input,160)) AS meal_name,r.model_profile,
+    coalesce(r.meal_name,left(r.raw_input,160)) AS meal_name,r.model_profile,r.run->>'pipeline_version' AS pipeline_version,
     coalesce(r.models,r.attempt_models,ARRAY[]::text[]) AS models,
     coalesce(r.calories_kcal,(a.result #>> '{boundedNutrition,caloriesKcal,mid}')::numeric,(a.result #>> '{boundedNutrition,kcal,mid}')::numeric,(a.result #>> '{displayedNutrition,caloriesKcal}')::numeric) AS calories_kcal,
     coalesce(r.protein_g,(a.result #>> '{displayedNutrition,proteinG}')::numeric) AS protein_g,
@@ -104,6 +106,10 @@ export function listQuery(f: TraceFilters, columns: Set<string>, after?: { at: s
   ORDER BY r.created_at DESC,r.id DESC`;
 
 }
+export function pipelineVersion(version: unknown, profile: unknown): TraceSummary['pipelineVersion'] {
+  if (version === 'single' || version === 'v2') return version;
+  return version == null && profile === 'opus' ? 'single' : undefined;
+}
 export function numberOrNull(v: unknown): number | null { return v == null || !Number.isFinite(Number(v)) ? null : Number(v); }
 export async function listTraces(db: AppDb, f: TraceFilters, secret: string, ids?: string[]): Promise<TraceList> {
   const after = f.cursor ? decodeCursor(f.cursor, f, secret) : undefined;
@@ -112,6 +118,7 @@ export async function listTraces(db: AppDb, f: TraceFilters, secret: string, ids
   const items: TraceSummary[] = rows.slice(0, f.limit).map(r => ({
     id: String(r.id), createdAt: new Date(String(r.created_at)).toISOString(), status: String(r.status),
     durationMs: numberOrNull(r.duration_ms), rawInput: String(r.raw_input), mealName: String(r.meal_name),
+    pipelineVersion: pipelineVersion(r.pipeline_version, r.model_profile),
     profile: r.model_profile == null ? null : String(r.model_profile), models: r.models as string[],
     kcal: numberOrNull(r.calories_kcal), protein: numberOrNull(r.protein_g), carbs: numberOrNull(r.carbohydrate_g),
     fat: numberOrNull(r.fat_g), itemCount: numberOrNull(r.item_count), errorCode: r.error_code == null ? null : String(r.error_code),

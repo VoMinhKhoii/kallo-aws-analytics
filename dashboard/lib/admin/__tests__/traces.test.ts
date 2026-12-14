@@ -136,6 +136,9 @@ test('Postgres list and detail work before and after summary expansion with tied
     assert.equal(byModel[0].id,otherId);assert.equal(byModel[0].item_count,1);
     const paged=await db.execute(listQuery({...f,model:'second'},expanded,{at:String(byModel[0].created_at),id:otherId}));
     assert.equal(paged[0].id,id);
+    await pg.exec(`UPDATE pipeline_runs SET pipeline_version='single' WHERE request_id='${id}'`);
+    const v3=await listTraces(db,traceFilters.parse({...f,flags:'v3'}),'secret');
+    assert.deepEqual(v3.rows.map(r=>[r.id,r.pipelineVersion]),[[id,'single']]);
     await pg.exec(`UPDATE pipeline_requests SET replay_of_request_id='${id}' WHERE id='${otherId}'`);
     assert.equal((await db.execute(listQuery({...f,model:'second'},expanded)))[0].id,id);
     assert.ok(await traceRequest(db,otherId));

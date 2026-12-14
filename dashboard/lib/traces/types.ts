@@ -1,7 +1,9 @@
 /** Shared API contracts. Safe for client imports; contains no server dependencies. */
 export type Nutrient = number | { low: number; mid: number; high: number } | null;
 export type CallId = string;
+export type PipelineVersion = 'single' | 'v2';
 export interface TraceSummary {
+  pipelineVersion?: PipelineVersion;
   modelCall1: string | null; modelCall2: string | null; ingredients: number; unmatched: number;
   attempts: number; chunkCount: number; rescueCount: number; fallbacks: number; retries: number; kcalMid: number | null; items: number | null; error: string | null;
   id: string; createdAt: string; status: string; durationMs: number | null;
@@ -14,7 +16,7 @@ export interface TraceItem {
   name: string; grams: number | null; kcal: Nutrient; protein: Nutrient; carbs: Nutrient; fat: Nutrient;
   source: string | null; matched: boolean | null;
 }
-export type CallRole = 'call1' | 'selector' | 'call2_chunk' | 'rescue_call1' | 'rescue_selector' | 'rescue_call2' | 'unknown';
+export type CallRole = 'call1' | 'identity' | 'selector' | 'call2_chunk' | 'rescue_call1' | 'rescue_selector' | 'rescue_call2' | 'unknown';
 export interface TraceCall {
   dishName?: string; rescueGroup?: string;
   roleEvidence?: 'response'; role: CallRole; createdAt?: string; stageLogId?: string | null; workKind?: string | null; hasPrompt?: boolean; hasResponse?: boolean; afterResponse?: boolean; promptIsTemplate?: boolean;
@@ -30,6 +32,7 @@ export interface TraceStage {
   status: string; error: string | null; inputBytes?: number; outputBytes?: number; input: unknown; output: unknown; calls: CallId[];
 }
 export interface TraceDetail {
+  pipelineVersion?: PipelineVersion;
   id: string; source: 'd1' | 'logging' | 'postgres'; createdAt: string; status: string;
   errorCode: string | null; error: string | null; durationMs: number | null;
   rawInput: string; mealName: string; profile: string | null;
