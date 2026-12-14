@@ -14,7 +14,7 @@ import { PayloadSummary } from './payload-summary';
 import PayloadView from './payload-view';
 
 const TYPE: Record<string, string> = { request: 'Request', stage: 'Stage', ghost: 'Stage', attempt: 'Call', chunk: 'Call', selector: 'Selector', rescue: 'Rescue', gap: 'Gap', 'after-response': 'After response', unattributed: 'Unattributed', response: 'Response' };
-const LABELS: Record<string, string> = { ingredientCount: 'Ingredients', matchedCount: 'Matched', unmatchedCount: 'Unmatched', mealItemCount: 'Items', itemCount: 'Items', chunkCount: 'Chunks', failedChunkCount: 'Failed chunks', isFood: 'Is food', mealSlot: 'Meal slot' };
+const LABELS: Record<string, string> = { acceptedParts: 'Parts with accepted candidates', failedParts: 'Failed checks', ingredientCount: 'Ingredients', matchedCount: 'Matched', unmatchedCount: 'Unmatched', mealItemCount: 'Items', itemCount: 'Items', chunkCount: 'Chunks', failedChunkCount: 'Failed chunks', isFood: 'Is food', mealSlot: 'Meal slot' };
 const unique = (values: (string | null | undefined)[]) => [...new Set(values.filter((v): v is string => !!v))];
 
 function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
@@ -38,7 +38,7 @@ export function StepModal({ trace, step, parent, close, navigate }: { trace: Tra
   const call = calls.find(c => c.id === key);
   const error = call?.error ?? step.error ?? calls.find(c => c.error)?.error;
   const input = body && ('input' in body ? body.input : body.prompt), rawOutput = body && ('output' in body ? body.output : body.response);
-  const output = responseStep ? { status: trace.status, error: trace.error, durationMs: trace.durationMs, ...(rawOutput && typeof rawOutput === 'object' && 'result' in rawOutput ? { result: rawOutput.result } : {}) } : rawOutput;
+  const output = responseStep ? { status: trace.status, error: trace.error, durationMs: trace.durationMs, ...(rawOutput && typeof rawOutput === 'object' && 'result' in rawOutput ? { result: rawOutput.result } : trace.pipelineVersion === 'single' && rawOutput ? { result: rawOutput } : {}) } : rawOutput;
   const group = calls.length > 0 && !step.payloadKey;
   const sum = (k: 'inputTokens' | 'cachedTokens' | 'outputTokens') => calls.length && calls.every(c => c[k] !== null) ? calls.reduce((n, c) => n + (c[k] ?? 0), 0) : null;
   const started = step.timingKnown === false ? null : new Date(Date.parse(trace.createdAt) + step.start);

@@ -24,7 +24,18 @@ export async function loadPostgresDetail(db: AppDb, request: Row, graphOnly = fa
           (SELECT CASE WHEN bool_and(jsonb_typeof(item->'ingredients')='array') THEN
             jsonb_build_object('ingredientCount',sum(CASE WHEN jsonb_typeof(item->'ingredients')='array' THEN jsonb_array_length(item->'ingredients') ELSE 0 END))
             ELSE '{}'::jsonb END FROM jsonb_array_elements(output_json->'mealItems') AS item)
+        WHEN stage='decomposition' AND jsonb_typeof(output_json->'dishes')='array' THEN
+          (SELECT jsonb_build_object('mealItemCount',count(*),'ingredientCount',coalesce(sum(greatest(1,
+             (SELECT count(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(dish->'parts')='array' THEN dish->'parts' ELSE '[]'::jsonb END) AS part
+              WHERE jsonb_typeof(part->'n')='string' AND part->>'n' ~ '[^[:space:]]'))),0))
+           FROM jsonb_array_elements(output_json->'dishes') AS dish
+           WHERE jsonb_typeof(dish->'n')='string' AND dish->>'n' ~ '[^[:space:]]')
+        WHEN stage='nutrition' AND jsonb_typeof(output_json->'accepted')='array' THEN
+          (SELECT jsonb_build_object('acceptedParts',count(*) FILTER (WHERE pool <> '[]'::jsonb))
+           FROM jsonb_array_elements(output_json->'accepted') AS pool WHERE jsonb_typeof(pool)='array')
         ELSE '{}'::jsonb END) ||
+      (CASE WHEN stage='nutrition' AND jsonb_typeof(output_json->'failures')='array'
+        THEN jsonb_build_object('failedParts',jsonb_array_length(output_json->'failures')) ELSE '{}'::jsonb END) ||
       (SELECT coalesce(jsonb_object_agg(key,value),'{}'::jsonb) FROM jsonb_each(
         (CASE WHEN jsonb_typeof(input_json)='object' THEN input_json ELSE '{}'::jsonb END) ||
         (CASE WHEN jsonb_typeof(output_json)='object' THEN output_json ELSE '{}'::jsonb END) ||

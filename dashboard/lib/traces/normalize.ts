@@ -1,7 +1,7 @@
 import { classifyRescues, inferCallRole, responseCallRole } from './call-role';
 import type { CallRole, Nutrient, TraceCall, TraceDetail, TraceItem, TraceStage } from './types';
 import { stageStats } from './stats';
-import { numberOrNull as n } from './query';
+import { numberOrNull as n, pipelineVersion } from './query';
 // Adapters accept database/log payloads at this boundary and expose one typed contract.
 export type Row = Record<string, any>;
 const str = (v: unknown): string | null => v == null ? null : String(v);
@@ -53,7 +53,14 @@ export function assembleDetail(request: Row, stages: TraceStage[], calls: TraceC
   if (matching && nutritionStage) for (const key of ['matchedCount','unmatchedCount']) {
     if (nutritionStage.stats[key] != null) matching.stats[key] ??= nutritionStage.stats[key];
   }
-  classifyRescues(calls, stages);
+  const version = pipelineVersion(request.pipelineVersion ?? request.pipeline_version, request.profile ?? request.model_profile);
+  if (version === 'single') {
+    for (const call of calls) {
+      const stage = stages.find(s => s.key === call.stage)?.name ?? call.stage;
+      if (stage === 'nutrition') call.role = 'identity';
+      if (stage === 'decomposition') call.role = 'call1';
+    }
+  } else classifyRescues(calls, stages);
   for (const s of stages) s.calls = calls.filter(c => c.stage === s.key || c.stage === s.name).map(c => c.id);
   const gaps: TraceDetail['gaps'] = [];
   for (let i=1; i<stages.length; i++) {
@@ -63,11 +70,11 @@ export function assembleDetail(request: Row, stages: TraceStage[], calls: TraceC
   }
   const summary = nutrition(result);
   for (const [key, column] of [['kcal','calories_kcal'],['protein','protein_g'],['carbs','carbohydrate_g'],['fat','fat_g']] as const) summary[key] ??= n(request[column]);
-  return { id: String(request.id), source, createdAt: timestamp(request.createdAt || request.created_at), status: String(request.status),
+  return { id: String(request.id), source, pipelineVersion: version, createdAt: timestamp(request.createdAt || request.created_at), status: String(request.status),
     errorCode: str(request.errorCode ?? request.error_code), error: str(request.error), durationMs: n(request.durationMs ?? request.duration_ms),
     rawInput: String(request.rawInput ?? request.raw_input ?? ''), mealName: String(request.mealName ?? request.meal_name ?? (summary.items.map(i => i.name).join(', ') || request.rawInput || request.raw_input || '').slice(0,160)),
     profile: str(request.profile ?? request.model_profile), userId: str(request.user_id), promptVersions: promptVersions(request.prompt_versions_used), summary, stages, calls, gaps,
-    completeness: { stagesExpected: 4, stagesFound: stages.length, callsLogged: calls.length, callsBilled: billed, truncated },
+    completeness: { stagesExpected: 4, stagesFound: version === 'single' ? new Set(stages.map(s => s.name)).size : stages.length, callsLogged: calls.length, callsBilled: billed, truncated },
   };
 }
 export function postgresDetail(request: Row, rows: Row[], callRows: Row[], budget: Row[], run: Row = {}): TraceDetail {
@@ -97,8 +104,9 @@ export function postgresDetail(request: Row, rows: Row[], callRows: Row[], budge
       c.role = inferCallRole({role:c.role, stage:stage.name, response:raw?.response_raw, inputTokens:c.inputTokens, outputTokens:c.outputTokens, legacyTokenShape:true});
     }
   }
-  const result = rows.find(s => s.stage === 'assembly')?.output_json?.result || {};
-  const detail = assembleDetail({ ...request, duration_ms: request.duration_ms ?? run.total_ms }, stages, calls, result, 'postgres', budget.length,
+  const assembly = rows.find(s => s.stage === 'assembly')?.output_json;
+  const result = assembly?.result ?? assembly ?? {};
+  const detail = assembleDetail({ ...request, pipeline_version: run.pipeline_version ?? request.pipeline_version, duration_ms: request.duration_ms ?? run.total_ms }, stages, calls, result, 'postgres', budget.length,
     rows.some(s => s.truncated) || callRows.some(c => c.truncated) || rows.length >= 64 || callRows.length >= 128 || budget.length >= 256);
   detail.completeness.callsLogged = callRows.length;
   return detail;

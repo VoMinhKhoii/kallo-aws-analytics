@@ -13,7 +13,9 @@ export interface ModelMeta {
   color: string;
 }
 
-const KNOWN: Record<string, { label: string; slot: number }> = {
+const KNOWN: Record<string, { label: string; slot?: number }> = {
+  "claude-opus-5-5": { label: "Claude Opus 5.5" },
+  "claude-sonnet-5-5": { label: "Claude Sonnet 5.5" },
   "gemini-3.1-flash-lite": { label: "Gemini 3.1 Flash-Lite", slot: 1 },
   "claude-haiku-5-5": { label: "Claude Haiku 5.5", slot: 2 },
   "gemini-3.5-flash-lite": { label: "Gemini 3.5 Flash-Lite", slot: 3 },

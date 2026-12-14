@@ -40,7 +40,7 @@ export default function TraceDetail({id}:{id:string}) {
     </header>
     {error&&<p role="alert" className="pb-2 text-sm text-foreground mark-bad">{error} <button onClick={refresh} className="underline">Retry</button></p>}
     {step&&!selected&&<p className="pb-2 text-sm text-muted-foreground mark-warn">Step not recorded: {step} <button className="underline" onClick={close}>Close</button></p>}
-    <div className="relative min-h-[560px] flex-1 overflow-hidden rounded-[5px] border border-border bg-background">
+    <div className="relative min-h-[560px] flex-1 max-lg:flex max-lg:min-h-min max-lg:flex-col overflow-hidden rounded-[5px] border border-border bg-background">
       <PipelineCanvas graph={graph} selected={selected?.id??''} onSelect={setStep} duration={t.durationMs??0} fit={fit} panelWidth={0}/>
       <TraceSummaryCard trace={t} win={win} openItem={openItem}/>
     </div>

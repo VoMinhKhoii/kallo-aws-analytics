@@ -1,11 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loggingDetail } from '../../traces/logging';
+import { matchingRows } from '../matching';
 import { postgresDetail } from '../../traces/normalize';
 import { buildGraph, callStart, classifyCall, timelineEnd } from '../graph';
 const id='00000000-0000-4000-8000-000000000001';
 const at=(ms:number)=>new Date(Date.parse('2026-10-16T12:00:00Z')+ms).toISOString();
 const entry=(type:string,seq:number,body:object,ms=seq*1000):{timestamp:string;jsonPayload:Record<string,unknown>}=>({timestamp:at(ms),jsonPayload:{kind:'kallo_trace_v1',requestId:id,eventId:`event-${seq}`,seq,type,part:1,parts:1,...body}});
+test('v3 reports identity checks, direct assembly and only confirmed food rows',()=>{
+  const dishes=[{n:'Bowl',parts:[{n:'Rice'},{n:'Salt'}]}];
+  const rice={info:{foodCompositionId:'rice',matchedName:'Steamed rice'}};
+  const pool=[{ingredientIndex:0,candidates:[{info:{foodCompositionId:'other'}},rice]},{ingredientIndex:1,candidates:[]}];
+  const result={mealItems:[{name:'Bowl',ingredients:[{ingredientName:'Rice',foodCompositionId:'rice'},{ingredientName:'Salt',foodCompositionId:null}]}],boundedNutrition:{caloriesKcal:{low:180,mid:200,high:220}}};
+  const stage=(seq:number,index:number,stage:string,output:unknown)=>entry('stage',seq,{stage,index,output,status:'success',startedAt:at((seq-1)*1000),durationMs:1000});
+  const events=[entry('request',0,{pipelineVersion:'single',profile:'opus'}),
+    entry('llm',1,{stage:'decomposition',model:'claude-opus-5-5',latencyMs:800}),
+    stage(2,1,'decomposition',{dishes}),stage(3,2,'matching',pool),
+    entry('llm',4,{stage:'nutrition',model:'claude-haiku-5-5',inputTokens:1000,outputTokens:19,latencyMs:200}),
+    entry('llm',5,{stage:'nutrition',model:'claude-haiku-5-5',inputTokens:1000,outputTokens:100,latencyMs:300}),
+    stage(6,3,'nutrition',{accepted:[[rice],[]],failures:[{ingredientIndex:1,error:'timeout'}]}),
+    stage(7,4,'assembly',result)];
+  const request={id,created_at:at(0),duration_ms:8000,status:'success'};
+  const detail=loggingDetail(request,events,3,false,'d1')!;
+  assert.equal(detail.pipelineVersion,'single');
+  assert.equal(detail.completeness.truncated,true);
+  assert.deepEqual(detail.summary.kcal,result.boundedNutrition.caloriesKcal);
+  assert.equal(detail.summary.items[0].name,'Bowl');
+  assert.deepEqual(detail.calls.map(c=>c.role),['call1','identity','identity']);
+  const {nodes}=buildGraph(detail as never);
+  assert.equal(nodes.find(n=>n.id==='decomposition.call-1')?.name,'Opus 5.5');
+  assert.equal(nodes.find(n=>n.id==='decomposition')?.count,'1 item · 2 ingr');
+  assert.equal(nodes.find(n=>n.id==='nutrition')?.name,'Identity checks');
+  assert.equal(nodes.find(n=>n.id==='nutrition')?.count,'1 accepted · 1 failed');
+  assert.equal(nodes.find(n=>n.id==='nutrition.identity')?.calls.length,2);
+  assert.ok(!nodes.some(n=>['selector','chunk','rescue'].includes(n.kind)));
+  const payload={input:null,output:pool};
+  const [chosen,unmatched]=matchingRows(payload,{input:null,output:result});
+  assert.equal(chosen.rank,2);
+  assert.equal(chosen.pool[1].chosen,true);
+  assert.equal(unmatched.unmatched,true);
+  assert.equal(matchingRows(payload)[0].rank,null);
+  const retry=stage(2,1,'decomposition',{dishes:[{n:'Soup',parts:[]},{n:'  ',parts:[]},{n:'Rice',parts:[{n:' '},{n:'Rice'}]}]});
+  const retried=loggingDetail(request,[...events.slice(0,3),{...retry,jsonPayload:{...retry.jsonPayload,eventId:'retry'}},...events.slice(3,-1)],3)!;
+  assert.equal(retried.completeness.stagesFound,3);
+  assert.equal(buildGraph(retried as never).nodes.find(n=>n.id==='decomposition')?.count,'2 items · 2 ingr');
+  const legacy=postgresDetail({...request,model_profile:'opus'},[],[],[],{pipeline_version:'v2'});
+  assert.equal(legacy.pipelineVersion,'v2');
+  const incomplete=loggingDetail({...request,model_profile:'opus'},events.slice(1,5),2)!;
+  assert.equal(incomplete.calls[1].role,'identity');
+});
+
 test('Logging meal shapes recover selectors, re-asks, ordered chunks and call start offsets',()=>{
   const entries=[entry('request',0,{}),entry('stage',1,{stage:'decomposition',index:0,startedAt:at(0),durationMs:3000,status:'success'}),entry('stage',2,{stage:'nutrition',index:2,startedAt:at(3000),durationMs:20000,status:'success'}),
     entry('llm',3,{stage:'decomposition',model:'synthetic',attempt:1,latencyMs:500}),entry('llm',4,{stage:'decomposition',model:'synthetic',attempt:2,latencyMs:500},3400),
