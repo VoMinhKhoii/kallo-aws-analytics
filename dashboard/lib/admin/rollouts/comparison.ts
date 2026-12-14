@@ -68,7 +68,7 @@ export async function getPipelineComparison(
       AND (
         (table_name = 'pipeline_runs' AND column_name IN ('pipeline_version', 'total_ms', 'user_id_hash', 'request_id', 'retry_count', 'matched_count', 'unmatched_count'))
         OR (table_name = 'pipeline_requests' AND column_name = 'id')
-        OR (table_name = 'analysis_model_budget_events' AND column_name IN ('request_id', 'cost_usd'))
+        OR (table_name = 'analysis_model_budget_events' AND column_name IN ('request_id', 'cost_usd', 'request_count'))
       )
   `)) as unknown as { table_name: string; column_name: string }[];
 
@@ -107,14 +107,21 @@ export async function getPipelineComparison(
       ? sql`100.0 * SUM(run.matched_count)::double precision / NULLIF(SUM(run.matched_count + run.unmatched_count), 0)`
       : sql`NULL::double precision`;
 
+  const hasBudgetRequestCount = has('analysis_model_budget_events', 'request_count');
+  const attemptFilter = hasBudgetRequestCount ? sql`AND request_count = 0` : sql``;
+
+  // Match lib/traces/query.ts & lib/admin/live-metrics.ts: sum only LLM attempt rows
+  // (request_count = 0) and only price a request when every attempt row has cost_usd.
+  // AVG intentionally ignores NULL so unpriced runs do not drag cost toward $0.
   const costJoin = hasBudget
     ? sql`LEFT JOIN (
         SELECT request_id, SUM(cost_usd)::double precision AS total_cost_usd
         FROM public.analysis_model_budget_events
         WHERE created_at >= (${sinceIso}::timestamptz - interval '5 minutes')
           AND request_id IS NOT NULL
-          AND cost_usd IS NOT NULL
+          ${attemptFilter}
         GROUP BY request_id
+        HAVING count(*) > 0 AND count(cost_usd) = count(*)
       ) cost ON cost.request_id = run.request_id`
     : sql``;
 

@@ -122,6 +122,7 @@ const telemetrySql = `
   CREATE TABLE public.analysis_model_budget_events (
     id serial PRIMARY KEY,
     request_id text,
+    request_count integer NOT NULL DEFAULT 0,
     cost_usd double precision,
     created_at timestamptz NOT NULL
   );
@@ -444,12 +445,13 @@ test('getPipelineComparison compares single vs v2, joins cost, and excludes repl
       ('${reqV2Two}',   'u3', 'v2',     12000, 1, 2, 0, '2026-12-14T11:30:00.000Z'),
       ('${reqOld}',     'u9', 'single', 50000, 2, 0, 5, '2026-12-10T10:00:00.000Z');
 
-    INSERT INTO public.analysis_model_budget_events (request_id, cost_usd, created_at) VALUES
-      ('${reqSingle1}', 0.0020, '2026-12-14T09:59:58.000Z'),
-      ('${reqSingle1}', 0.0005, '2026-12-14T10:00:00.000Z'),
-      ('${reqSingle2}', 0.0035, '2026-12-14T11:00:00.000Z'),
-      ('${reqV2One}',   0.0060, '2026-12-14T10:30:00.000Z'),
-      ('${reqV2Two}',   0.0080, '2026-12-14T11:30:00.000Z');
+    INSERT INTO public.analysis_model_budget_events (request_id, request_count, cost_usd, created_at) VALUES
+      ('${reqSingle1}', 1, NULL,   '2026-12-14T09:59:57.000Z'),
+      ('${reqSingle1}', 0, 0.0020, '2026-12-14T09:59:58.000Z'),
+      ('${reqSingle1}', 0, 0.0005, '2026-12-14T10:00:00.000Z'),
+      ('${reqSingle2}', 0, 0.0035, '2026-12-14T11:00:00.000Z'),
+      ('${reqV2One}',   0, 0.0060, '2026-12-14T10:30:00.000Z'),
+      ('${reqV2Two}',   0, 0.0080, '2026-12-14T11:30:00.000Z');
   `);
 
   const cmp = await getPipelineComparison(db, '24h', now);
