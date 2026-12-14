@@ -60,9 +60,15 @@ export function buildGraph(trace:TraceGraphDetail) {
   const decomp=stats('decomposition'), matching=stats('matching'), nutrition=stats('nutrition');
   const parts=(values:string[])=>values.filter(Boolean).join(' · ');
   const field=(v:number|string|null|undefined,label:string)=>v==null?'':label==='items'?plural(Number(v),'item'):`${v} ${label}`;
-  const counts=[parts([field(decomp.mealItemCount??decomp.itemCount??(trace.summary.items.length||null),'items'),field(decomp.ingredientCount,'ingr')]),parts([field(matching.ingredientCount,'ingr'),field(matching.matchedCount,'matched')]),parts([plural(Number(nutrition.chunkCount??chunks.length),'chunk'),Number(nutrition.failedChunkCount??chunks.filter(c=>c.every(a=>a.error)).length)>0?`${nutrition.failedChunkCount??chunks.filter(c=>c.every(a=>a.error)).length} failed`:'']),total];
-  // Fixed 220 px spine nodes with a 250 px pitch. Child lanes fit below the spine.
-  if(single)counts[2]=parts([field(nutrition.acceptedParts,'accepted'),field(nutrition.failedParts,'failed')]);
+  const failedChunks=nutrition.failedChunkCount??chunks.filter(c=>c.every(a=>a.error)).length;
+  const counts=[
+    parts([field(decomp.mealItemCount??decomp.itemCount??(trace.summary.items.length||null),'items'),field(decomp.ingredientCount,'ingr')]),
+    parts([field(matching.ingredientCount,'ingr'),field(matching.matchedCount,'matched')]),
+    single
+      ? parts([field(nutrition.acceptedParts,'accepted'),field(nutrition.failedParts,'failed')])
+      : parts([plural(Number(nutrition.chunkCount??chunks.length),'chunk'),Number(failedChunks)>0?`${failedChunks} failed`:'']),
+    total,
+  ];
   const titles=single?['Meal estimate','Matching','Identity checks','Assembly']:stageNames.map(name=>name[0].toUpperCase()+name.slice(1));
   const gap=gapWindow(trace);
   const xs=[-250,0,250,500,750,1000];
