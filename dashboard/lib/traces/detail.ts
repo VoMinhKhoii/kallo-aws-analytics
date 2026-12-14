@@ -32,8 +32,7 @@ export function preferCapture(first: TraceDetail | null, second: TraceDetail | n
   const a = first.completeness, b = second.completeness;
   if (a.stagesFound !== b.stagesFound) return a.stagesFound > b.stagesFound ? first : second;
   if (a.callsLogged !== b.callsLogged) return a.callsLogged > b.callsLogged ? first : second;
-  if (a.truncated !== b.truncated) return a.truncated ? second : first;
-  return first;
+  return a.truncated && !b.truncated ? second : first;
 }
 
 function remainingAttempts(capture: TraceDetail, pg: TraceDetail) {
@@ -52,22 +51,16 @@ function remainingAttempts(capture: TraceDetail, pg: TraceDetail) {
 export async function selectCapture(capture: TraceDetail | null, fallback: () => Promise<TraceDetail>): Promise<TraceDetail> {
   if (!capture) return fallback();
   if (!captureIncomplete(capture)) return capture;
-  let pg: TraceDetail;
+  let pg: TraceDetail | null = null;
   try {
     pg = await fallback();
   } catch (error) {
     if (!hasEvents(capture)) throw error;
     console.error('[traces] Legacy lookup failed, using partial capture');
-    return { ...capture, completeness: { ...capture.completeness, truncated: true } };
   }
-  if (!hasEvents(capture) || preferCapture(capture, pg) === pg) {
-    return { ...pg, completeness: { ...pg.completeness, truncated: true } };
-  }
-  return {
-    ...capture,
-    calls: [...capture.calls, ...remainingAttempts(capture, pg)],
-    completeness: { ...capture.completeness, truncated: true },
-  };
+  const chosen = pg && !hasEvents(capture) ? pg : preferCapture(capture, pg)!;
+  const calls = chosen === capture && pg ? [...capture.calls, ...remainingAttempts(capture, pg)] : chosen.calls;
+  return { ...chosen, calls, completeness: { ...chosen.completeness, truncated: true } };
 }
 export function graphDetail(detail: TraceDetail): TraceGraphDetail {
   const bytes = (v: unknown) => v == null ? 0 : Buffer.byteLength(JSON.stringify(v));
