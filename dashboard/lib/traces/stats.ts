@@ -1,5 +1,5 @@
 /** Bounded scalar metadata shared by both trace adapters. */
-export const stageStatKeys = ['ingredientCount','matchedCount','unmatchedCount','mealItemCount','chunkCount','failedChunkCount','itemCount','isFood','mealSlot'] as const;
+export const stageStatKeys = ['ingredientCount','matchedCount','unmatchedCount','mealItemCount','chunkCount','failedChunkCount','acceptedParts','failedParts','itemCount','isFood','mealSlot'] as const;
 function named<T>(rows: T[]) {
   return rows.filter(row => row && typeof row === 'object' && 'n' in row && typeof row.n === 'string' && row.n.trim());
 }

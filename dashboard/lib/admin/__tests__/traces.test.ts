@@ -8,6 +8,7 @@ import { traceFilters, listQuery, encodeCursor, decodeCursor, listTraces } from 
 import { traceRequest, loadPostgresDetail } from '../../traces/postgres';
 import { loggingDetail, reassemble, loadLoggingDetail, loadLoggingPayload } from '../../traces/logging';
 import { graphDetail, nodePayload, traceCacheControl, selectedPayload, selectCapture, captureIncomplete } from '../../traces/detail';
+import { buildGraph } from '../../traces-ui/graph';
 import { traceStatuses } from '../../traces/status';
 import { postgresDetail } from '../../traces/normalize';
 import { generateKeyPairSync } from 'node:crypto';
@@ -149,6 +150,19 @@ test('Postgres list and detail work before and after summary expansion with tied
     await pg.exec(`ALTER TABLE pipeline_requests ADD COLUMN meal_name text; UPDATE pipeline_requests SET meal_name='Expanded name' WHERE id='${id}';`);
     const result = await db.execute(listQuery({...f,q:'Expanded'},new Set(['meal_name'])));
     assert.equal(result[0].meal_name,'Expanded name');
+    const retryId='00000000-0000-4000-8000-000000000005';
+    await pg.exec(`DELETE FROM pipeline_stage_logs WHERE request_id='${id}';
+      INSERT INTO pipeline_stage_logs VALUES
+        ('00000000-0000-4000-8000-000000000099','${id}','decomposition',1,'2026-10-10T10:00:00.3Z',100,'success',NULL,'{}','{"dishes":[{"n":"Discarded","parts":[]}]}'),
+        ('${retryId}','${id}','decomposition',1,'2026-10-10T10:00:00.6Z',250,'success',NULL,'{}','{"dishes":[{"n":"Soup","parts":[]},{"n":"Rice","parts":[{"n":"Rice"},{"n":"Salt"},{"n":" " }]}]}'),
+        ('${otherId}','${id}','nutrition',3,'2026-10-10T10:00:01Z',200,'success',NULL,'{"ingredientCount":3}','{"accepted":[[{},{}],[],[]],"failures":[{"ingredientIndex":1}]}')`);
+    const fallback=await loadPostgresDetail(db,row!,true);
+    assert.ok(fallback.stages.every(s=>s.output===null));
+    const nodes=buildGraph(graphDetail(fallback)).nodes;
+    const estimate=nodes.find(n=>n.id==='decomposition');
+    assert.equal(estimate?.payloadKey,retryId);
+    assert.equal(estimate?.count,'2 items · 3 ingr');
+    assert.equal(nodes.find(n=>n.id==='nutrition')?.count,'1 accepted · 1 failed');
   } finally { await pg.close(); }
 });
 test('Logging follows empty continuation pages, uses Logging scope, and falls back on forbidden/quota', async t => {
