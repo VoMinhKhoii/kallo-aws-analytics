@@ -1,14 +1,21 @@
 /** Bounded scalar metadata shared by both trace adapters. */
 export const stageStatKeys = ['ingredientCount','matchedCount','unmatchedCount','mealItemCount','chunkCount','failedChunkCount','itemCount','isFood','mealSlot'] as const;
+function named<T>(rows: T[]) {
+  return rows.filter(row => row && typeof row === 'object' && 'n' in row && typeof row.n === 'string' && row.n.trim());
+}
+export function dishParts(parts: unknown[]) {
+  return Math.max(1, named(parts).length);
+}
 export function stageStats(...payloads: unknown[]): Record<string, number | string | null> {
   const stats: Record<string, number | string | null> = {};
   for (const payload of payloads) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) continue;
     const data = payload as Record<string, unknown>;
     if (Array.isArray(data.dishes)) {
-      stats.mealItemCount = data.dishes.length;
-      if (data.dishes.every(dish => Array.isArray(dish?.parts))) {
-        stats.ingredientCount = data.dishes.reduce((sum, dish) => sum + dish.parts.length, 0);
+      const dishes = named(data.dishes);
+      stats.mealItemCount = dishes.length;
+      if (dishes.every(dish => Array.isArray(dish?.parts))) {
+        stats.ingredientCount = dishes.reduce((sum, dish) => sum + dishParts(dish.parts), 0);
       }
     }
     if (Array.isArray(data.accepted) && data.accepted.every(Array.isArray)) {

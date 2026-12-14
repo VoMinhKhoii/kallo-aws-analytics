@@ -40,6 +40,10 @@ test('v3 reports identity checks, direct assembly and only confirmed food rows',
   assert.equal(chosen.pool[1].chosen,true);
   assert.equal(unmatched.unmatched,true);
   assert.equal(matchingRows(payload)[0].rank,null);
+  const retry=stage(2,1,'decomposition',{dishes:[{n:'Soup',parts:[]},{n:'  ',parts:[]},{n:'Rice',parts:[{n:' '},{n:'Rice'}]}]});
+  const retried=loggingDetail(request,[...events.slice(0,3),{...retry,jsonPayload:{...retry.jsonPayload,eventId:'retry'}},...events.slice(3,-1)],3)!;
+  assert.equal(retried.completeness.stagesFound,3);
+  assert.equal(buildGraph(retried as never).nodes.find(n=>n.id==='decomposition')?.count,'2 items · 2 ingr');
   const legacy=postgresDetail({...request,model_profile:'opus'},[],[],[],{pipeline_version:'v2'});
   assert.equal(legacy.pipelineVersion,'v2');
   const incomplete=loggingDetail({...request,model_profile:'opus'},events.slice(1,5),2)!;
