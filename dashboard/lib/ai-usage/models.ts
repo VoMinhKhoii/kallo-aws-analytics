@@ -13,6 +13,10 @@ export interface ModelMeta {
   color: string;
 }
 
+const LABELS: Record<string, string> = {
+  "claude-opus-5-5": "Claude Opus 5.5",
+  "claude-sonnet-5-5": "Claude Sonnet 5.5",
+};
 const KNOWN: Record<string, { label: string; slot: number }> = {
   "gemini-3.1-flash-lite": { label: "Gemini 3.1 Flash-Lite", slot: 1 },
   "claude-haiku-5-5": { label: "Claude Haiku 5.5", slot: 2 },
@@ -52,7 +56,7 @@ export function describeModels(ids: Iterable<string>, shadow: ReadonlySet<string
         meta: {
           key: modelKey(id),
           id,
-          label: known?.label ?? id,
+          label: known?.label ?? LABELS[id] ?? id,
           vendor: vendorOf(id),
           role: shadow.has(id) ? "Shadow test" : "Live",
           color: `var(--model-${slot})`,

@@ -55,7 +55,7 @@ export function TraceSummaryCard({ trace: t, win, openItem }: { trace: TraceGrap
   const partial = !terminal(t.status) || t.completeness.stagesFound < t.completeness.stagesExpected || t.completeness.truncated;
   const kcal = mid(t.summary.kcal), Caret = open ? CaretDown : CaretRight;
   const copy = () => { void navigator.clipboard.writeText(t.id).then(() => setCopied(true)); };
-  return <section aria-label="Trace summary" className={`absolute top-4 left-4 z-10 overflow-hidden rounded-[5px] border border-border bg-popover shadow-[0_8px_24px_rgb(0_0_0/0.08)] transition-[width] dark:shadow-[0_8px_24px_rgb(0_0_0/0.6)] ${open ? 'w-[min(1080px,calc(100%-2rem))]' : 'w-[min(640px,calc(100%-2rem))]'}`}>
+  return <section aria-label="Trace summary" className={`absolute top-4 left-4 z-10 overflow-hidden rounded-[5px] border border-border bg-popover shadow-[0_8px_24px_rgb(0_0_0/0.08)] transition-[width] dark:shadow-[0_8px_24px_rgb(0_0_0/0.6)] ${open ? 'w-[min(1080px,calc(100%-2rem))]' : 'w-[min(640px,calc(100%-2rem))] max-lg:static max-lg:order-first max-lg:m-4 max-lg:shrink-0'}`}>
     <div className="flex items-start gap-3 p-4">
       <button type="button" aria-expanded={open} aria-label={open ? 'Hide items and recent traces' : 'Show items and recent traces'} onClick={() => setOpen(o => !o)} className="mt-1 grid size-6 shrink-0 place-items-center rounded-[3px] text-muted-foreground hover:bg-secondary hover:text-foreground"><Caret className="size-4" /></button>
       <div className="grid min-w-0 flex-1 gap-2">

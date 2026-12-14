@@ -28,6 +28,7 @@ test('v3 reports identity checks, direct assembly and only confirmed food rows',
   assert.equal(detail.summary.items[0].name,'Bowl');
   assert.deepEqual(detail.calls.map(c=>c.role),['call1','identity','identity']);
   const {nodes}=buildGraph(detail as never);
+  assert.equal(nodes.find(n=>n.id==='decomposition.call-1')?.name,'Opus 5.5');
   assert.equal(nodes.find(n=>n.id==='decomposition')?.count,'1 item · 2 ingr');
   assert.equal(nodes.find(n=>n.id==='nutrition')?.name,'Identity checks');
   assert.equal(nodes.find(n=>n.id==='nutrition')?.count,'1 accepted · 1 failed');
