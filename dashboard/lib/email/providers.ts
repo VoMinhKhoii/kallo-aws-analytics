@@ -1,4 +1,5 @@
 import 'server-only';
+import { SUPPORT_EMAIL } from './brand';
 import { EmailError, type ProviderId } from './input';
 import { postSes, sesCredentials } from './ses';
 
@@ -20,7 +21,7 @@ const unsent = (status: number, error: string): Result => status === 429 ? { sta
 export interface ProviderInfo { id: ProviderId; label: string; from: string; configured: boolean; bulkAllowed: boolean; setup: string }
 
 const CLOUDFLARE_ACCOUNT = '26f3d8cb79c027fa0cd34d6c9f152ab3';
-const replyTo = () => process.env.EMAIL_REPLY_TO?.trim() || 'support@kallo.fit';
+const replyTo = () => process.env.EMAIL_REPLY_TO?.trim() || SUPPORT_EMAIL;
 const FROM_VARS: Record<ProviderId, string> = { ses: 'SES_FROM', resend: 'RESEND_FROM', cloudflare: 'CLOUDFLARE_EMAIL_FROM' };
 const fromFor = (id: ProviderId) => process.env[FROM_VARS[id]]?.trim() || 'Kallo <notifications@mail.kallo.fit>';
 

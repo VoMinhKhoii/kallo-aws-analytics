@@ -22,7 +22,7 @@ const RULES = `You translate Kallo's emails to app users. Kallo is a Vietnamese 
 Rules:
 - Output only the translation. No preamble, no notes, no code fences.
 - Keep every HTML tag, attribute, inline style, URL, entity and HTML comment (such as <!-- section -->) exactly as given. Translate only the human-readable text, including alt text.
-- Keep merge tags like {{name}}, {{email}}, {{unsubscribe_url}} and {{name|friend}} unchanged, except translate the fallback word after |.
+- Keep merge tags like {{greeting}}, {{name}}, {{email}}, {{unsubscribe_url}} and {{name|friend}} unchanged, except translate the fallback word after |.
 - Keep the brand name "Kallo" and product names untranslated.`;
 
 function clean(value: unknown): string {

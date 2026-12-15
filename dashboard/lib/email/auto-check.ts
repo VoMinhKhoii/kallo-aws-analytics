@@ -1,4 +1,4 @@
-import { escapeHtml } from './render';
+import { escapeHtml, greeting } from './frame';
 import type { Locale } from './brand';
 
 export interface AutoVariable { name: string; required: boolean; description: string; example?: string }
@@ -68,8 +68,8 @@ export function sampleValue(v: AutoVariable): string {
   return `[${v.name}]`;
 }
 
-export function sampleValues(variables: AutoVariable[]): Record<string, string> {
-  return Object.fromEntries(variables.map(v => [v.name, sampleValue(v)]));
+export function sampleValues(variables: AutoVariable[], locale: Locale = 'en'): Record<string, string> {
+  return Object.fromEntries(variables.map(v => [v.name, v.name === 'greeting' ? greeting(locale, 'Mai') : sampleValue(v)]));
 }
 
 /** Fills {{name}} placeholders the way Kallo does: values are HTML-escaped in HTML. Unknown ones stay as written. */

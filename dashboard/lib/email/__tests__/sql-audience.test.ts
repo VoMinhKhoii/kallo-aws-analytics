@@ -126,7 +126,7 @@ test('the sql audience kind goes through resolveAudience and describes itself by
 });
 
 test('every preset is a single SELECT that runs, and none reaches deleted, anonymous or unconfirmed accounts', async () => {
-  const { db } = await fixture();
+  const { db, pg } = await fixture();
   const got: Record<string, string[]> = {};
   for (const p of SQL_PRESETS) {
     assert.equal(singleStatement(p.sql), p.sql.trim(), p.id);
@@ -152,4 +152,9 @@ test('every preset is a single SELECT that runs, and none reaches deleted, anony
   });
   const vi = await resolveSqlAudience(db, SQL_PRESETS.find(p => p.id === 'waitlist-with-account')!.sql, 1000);
   assert.deepEqual(vi[0], { email: 'waiter@example.test', userId: id(3), name: null, locale: 'vi' }, 'no app language falls back to the waitlist one');
+  await pg.exec(`INSERT INTO public.user_profiles (user_id, preferred_locale) VALUES ('${id(3)}', 'en');
+    INSERT INTO public.public_profiles VALUES ('${id(3)}', 'Minh Khôi');`);
+  const list = await resolveSqlAudience(db, SQL_PRESETS.find(p => p.id === 'waitlist')!.sql, 1000);
+  assert.deepEqual(list[0], { email: 'waiter@example.test', userId: id(3), name: 'Minh Khôi', locale: 'en' });
+  assert.deepEqual(list[2], { email: 'unconfirmed@example.test', userId: null, name: null, locale: 'vi' });
 });

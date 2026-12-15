@@ -165,7 +165,7 @@ export async function POST(request: Request) {
         ready(input.provider);
         const template = await withAdminDb(db => getAutoTemplate(db, input.key));
         if (!template) throw new EmailError('That email no longer exists in Kallo.');
-        return json({ results: await sendAutoTest(input.provider, input.content, template, input.to, origin) });
+        return json({ results: await sendAutoTest(input.provider, input.content, template, input.locale, input.to, origin) });
       }
       case 'cancel': { const db = await store(); await cancelCampaign(db, input.id); return json({ campaign: await getCampaign(db, input.id) }); }
       case 'translate': return json({ content: await translateContent(input.source, input.from, input.to) });

@@ -39,16 +39,35 @@ test('every email carries the logo, the preheader, who it was sent to, and a wor
   // Enough invisible filler that phone notifications stop at the preview line
   // instead of running on into alt text (seen on iOS Gmail with 40 units).
   assert.ok((out.html.match(/&#8199;/g) ?? []).length >= 400);
-  assert.equal((out.html.match(/alt="Kallo"/g) ?? []).length, 2, 'only the visible header logo and the footer logo carry alt text');
+  const header = out.html.split('<body')[1].split('<td class="copy"')[0];
+  assert.doesNotMatch(header, /background|border-radius|alt="Kallo"/);
+  assert.doesNotMatch(header, /<img/);
+  assert.match(out.html, /<td class="copy"[^>]*background-color:#f0eae0[^>]*>[\s\S]*kallo-wordmark-white\.png/);
+  assert.match(out.html, /name="color-scheme" content="light dark"/);
   assert.ok(out.html.includes(`href="${url}"`));
   assert.ok(out.text.includes(`Unsubscribe: ${url}`));
 });
 
-test('<!-- section --> splits the body into alternating bands', () => {
-  const out = renderEmail(content({ html: '<p>One</p>\n<!-- section -->\n<p>Two</p><!-- section --><p>Three</p>' }), { email: 'a@b.test', name: null, locale: 'en' }, url, '');
-  const bands = [...out.html.matchAll(/background:(#[0-9a-f]{6});font-family:Georgia[^>]*>\n<p>(\w+)<\/p>/g)].map(m => [m[2], m[1]]);
-  assert.deepEqual(bands, [['One', '#faf9f5'], ['Two', '#f3f1ec'], ['Three', '#faf9f5']]);
+test('sections share one card without alternating backgrounds', () => {
+  const out = renderEmail(content({ html: '<p>One</p><!-- section --><p>Two</p><!-- section --><p>Three</p>' }), { email: 'a@b.test', name: null, locale: 'en' }, url, '');
+  assert.equal(out.html.match(/class="copy"/g)?.length, 1);
+  assert.match(out.html, /One[\s\S]*padding-top:24px[\s\S]*Two[\s\S]*Three/);
   assert.doesNotMatch(out.text, /section/);
+});
+
+test('localized greetings use only display names, including previously saved Hi templates', () => {
+  const c = content({ html: '<p>{{greeting}}</p><p>Hi {{ name }},</p>' }, { subject: 'Chào {{name}}', html: '<p>{{greeting}}</p>' });
+  for (const name of [null, '   ', 'a@privaterelay.appleid.com']) {
+    const recipient = { name, email: 'test@example.com' };
+    const en = renderEmail(c, { ...recipient, locale: 'en' }, url, '');
+    assert.equal(en.subject, 'Hi');
+    assert.match(en.text, /^Hi,\n\nHi,/);
+    const vi = renderEmail(c, { ...recipient, locale: 'vi' }, url, '');
+    assert.match(vi.text, /^Chào bạn,/);
+    assert.doesNotMatch(en.html + vi.html, /privaterelay|Hi there|Hi ,/);
+  }
+  const named = renderEmail(c, { name: '  Minh   & Khôi ', email: 'a@b.test', locale: 'vi' }, url, '');
+  assert.match(named.html, /Chào Minh &amp; Khôi,/);
 });
 
 test('unknown merge tags are reported, known ones are not', () => {
@@ -114,4 +133,40 @@ test('translation refuses an empty or cut-off answer instead of returning partia
   await assert.rejects(translateContent(source, 'en', 'vi', failing), /could not translate/);
   const ok = { run: async () => ({ response: '<p>Xin chào</p>', usage: { completion_tokens: 5 } }) } as unknown as Parameters<typeof translateContent>[3];
   assert.equal((await translateContent(source, 'en', 'vi', ok)).html, '<p>Xin chào</p>');
+});
+
+test('both campaign languages retain opt-out information without the retired tagline', () => {
+  for (const locale of ['vi', 'en'] as const) {
+    const out = renderEmail(content({}, { subject: 'Chào', html: '<p>Xin chào</p>' }), { email: 'a@b.test', name: null, locale }, url, '');
+    for (const part of [out.html, out.text]) {
+      assert.doesNotMatch(part, /without the guesswork|không còn phải đoán/i);
+      assert.ok(part.includes(url));
+      assert.ok(part.includes(locale === 'vi' ? 'Hủy đăng ký' : 'Unsubscribe'));
+    }
+  }
+});
+
+test('starter campaigns include one localized support line in HTML and plain text', () => {
+  for (const template of TEMPLATES) {
+    if (template.id === 'blank') continue;
+    for (const locale of ['en', 'vi'] as const) {
+      const out = renderEmail(template.content, { email: 'a@b.test', name: null, locale }, url, '');
+      assert.match(out.html, /href="mailto:support@kallo\.fit"[^>]*>support@kallo\.fit<\/a>/);
+      assert.ok(out.text.includes('support@kallo.fit.'));
+      for (const part of [out.html, out.text]) {
+        const support = locale === 'vi' ? /Để được hỗ trợ hoặc gửi góp ý/g : /For support or feedback, email/g;
+        assert.equal(part.match(support)?.length, 1, template.id);
+        assert.doesNotMatch(part, /Questions\? Just reply to this email|Có câu hỏi\? Chỉ cần trả lời email này/);
+        assert.ok(part.includes(url));
+      }
+    }
+  }
+});
+
+test('the weekly draw uses lining figures in both languages', () => {
+  const draw = TEMPLATES.find(t => t.id === 'lucky-number')!;
+  for (const locale of ['en', 'vi'] as const) {
+    const html = draw.content[locale].html.replaceAll('[42]', '89');
+    assert.match(html, /font-family:Lora,Baskerville,[^>]*font-variant-numeric:lining-nums tabular-nums[^>]*>89<\/p>/);
+  }
 });
