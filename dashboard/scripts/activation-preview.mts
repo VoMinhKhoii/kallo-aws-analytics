@@ -69,6 +69,6 @@ ${c.draw.map(paragraph).join('')}
 ${primaryButton(c.cta, `${SITE_URL}/${locale}/logging`, mode)}
 ${paragraph(c.closing)}<p style="margin:0">${c.signature}</p>`;
   const html = messageFrame({ locale, body, mode, logoPosition, ink: `cid:${ink.content_id}`, white: `cid:${white.content_id}` });
-  const whiteOnly = logoPosition === 'inside' && typeof mode === 'object' && mode.fixed !== 'light';
-  return { subject: c.subject, html, text: htmlToText(html), attachments: whiteOnly ? [white] : [ink, white] };
+  const attachments = [ink, white].filter(a => html.includes(`src="cid:${a.content_id}"`));
+  return { subject: c.subject, html, text: htmlToText(html), attachments };
 }

@@ -1,4 +1,4 @@
-import { FONT_SANS, FOOTER, NUMBER_FONT_FACE, NUMBER_STYLE, SITE_URL, SUPPORT_EMAIL, type Locale } from './brand';
+import { EMAIL_COLORS as C, FONT_SANS, FOOTER, NUMBER_FONT_FACE, NUMBER_STYLE, SITE_URL, SUPPORT_EMAIL, type Locale } from './brand';
 
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -29,7 +29,7 @@ const darkPalettes = {
 } as const;
 export type DarkMode = keyof typeof darkPalettes;
 export type FixedTheme = 'flat' | 'aurora' | 'light';
-const light = { bubble: '#f0eae0', ink: '#141413', button: '#695e4e', label: '#ffffff' };
+const light = { bubble: C.paper, ink: C.ink, button: C.button, label: C.buttonText };
 const auroraSweep = 'linear-gradient(to bottom right,#ffd2b0,#dcc4ff)';
 
 const mobileStyles = `
@@ -67,12 +67,12 @@ export function greeting(locale: Locale, name: string) {
 export type Mode = DarkMode | { fixed: FixedTheme };
 const table = 'role="presentation" border="0" cellpadding="0" cellspacing="0"';
 function colors(mode: Mode) {
-  return typeof mode === 'object' && mode.fixed !== 'light' ? darkPalettes[mode.fixed] : light;
+  const fixed = typeof mode === 'object' ? mode.fixed : undefined;
+  return { fixed, palette: fixed && fixed !== 'light' ? darkPalettes[fixed] : light };
 }
 
 export function primaryButton(label: string, url: string, mode: Mode = 'flat') {
-  const palette = colors(mode);
-  const fixed = typeof mode === 'object' ? mode.fixed : undefined;
+  const { fixed, palette } = colors(mode);
   return `<table ${table} width="100%"><tr><td align="center" style="padding:8px 0 26px">
 <table ${table}><tr><td class="cta" style="background-color:${palette.button};${fixed === 'aurora' ? `background-image:${auroraSweep};` : ''}border-radius:30px">
 <a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 26px;font:600 16px/22px ${FONT_SANS};text-decoration:none;color:${palette.label}">${escapeHtml(label)}</a>
@@ -83,9 +83,8 @@ export function messageFrame({ locale, ink, white, body, hidden = '', footer = '
   locale: Locale; ink: string; white: string; body: string; hidden?: string; footer?: string;
   mode?: Mode; logoPosition?: 'outside' | 'inside';
 }) {
-  const fixed = typeof mode === 'object' ? mode.fixed : undefined;
+  const { fixed, palette } = colors(mode);
   const isDark = fixed === 'flat' || fixed === 'aurora';
-  const palette = colors(mode);
   // The sender already identifies Kallo. A decorative logo must not become
   // the first word of the notification snippet or the plain-text part.
   const header = `<img class="k-logo-light" src="${escapeHtml(ink)}" alt="" width="96" height="37" style="display:block;${logoStyle}">`;
