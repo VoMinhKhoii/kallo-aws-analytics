@@ -19,11 +19,11 @@ export async function googleAccessToken(scope = 'https://www.googleapis.com/auth
   cachedTokens.set(scope, { value: body.access_token, expires: Date.now() + 3300 * 1000 });
   return body.access_token;
 }
-const APP_LATENCY_METRIC = 'logging.googleapis.com/user/kallo_app_latency';
-interface GoogleSeries { metric?: { labels?: Record<string,string> }; points?: { interval: { endTime: string }; value: { doubleValue?: number; int64Value?: string } }[] }
+const CLIENT_LATENCY_METRIC = 'logging.googleapis.com/user/kallo_client_latency';
+interface GoogleSeries { metric?: { labels?: Record<string,string> }; points?: { interval: { endTime: string }; value: { doubleValue?: number; int64Value?: string; distributionValue?: { count?: string } } }[] }
 
 export async function getDirectMonitoring(from: string, to: string, refresh = false, role = "founder"): Promise<CloudMonitoringResponse> {
-  return (await aggregateCache.get(`monitoring:v2:${role}:${from}:${to}`, 300000, () => collectMonitoring(from, to), refresh)).value;
+  return (await aggregateCache.get(`monitoring:v3:${role}:${from}:${to}`, 300000, () => collectMonitoring(from, to), refresh)).value;
 }
 async function collectMonitoring(from: string, to: string): Promise<CloudMonitoringResponse> {
   const token = await googleAccessToken();
@@ -39,8 +39,10 @@ async function collectMonitoring(from: string, to: string): Promise<CloudMonitor
   const windowSeconds = Math.max(60, Math.ceil((Date.parse(end) - Date.parse(start)) / 1000));
   const rows = new Map<string, CloudRunSystemPoint>();
   const windowRows = new Map<string, CloudRunSystemPoint>();
-  async function collect(field: keyof CloudRunSystemPoint, metric: string, aligner: string, reducer: string, count = false, period = alignment, destination = rows, scale = 1) {
+  async function collect(field: keyof CloudRunSystemPoint, metric: string, aligner: string, reducer: string, count = false, period = alignment, destination = rows) {
     const params = new URLSearchParams({ filter: `metric.type = "${metric}" AND resource.type = "cloud_run_revision" AND resource.labels.service_name = "${service}" AND resource.labels.location = "${location}"`, 'interval.startTime': start, 'interval.endTime': end, view: 'FULL', 'aggregation.alignmentPeriod': period + 's', 'aggregation.perSeriesAligner': aligner, 'aggregation.crossSeriesReducer': reducer, pageSize: '10000' });
+    const byClient = metric === CLIENT_LATENCY_METRIC;
+    if (byClient) params.append('aggregation.groupByFields', 'metric.labels.client_family');
     if (count) params.append('aggregation.groupByFields', 'metric.labels.response_code_class');
     do {
       const r = await fetch(`https://monitoring.googleapis.com/v3/projects/${project}/timeSeries?${params}`, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
@@ -51,8 +53,17 @@ async function collectMonitoring(from: string, to: string): Promise<CloudMonitor
         const timestamp = destination === windowRows ? end : point.interval.endTime;
         const row = destination.get(timestamp) || { timestamp };
         const value = Number(point.value.doubleValue ?? point.value.int64Value ?? 0);
-        if (count) { row.request_count = (row.request_count || 0) + value; if (series.metric?.labels?.response_code_class?.startsWith('5')) row.error_count = (row.error_count || 0) + value; }
-        else Object.assign(row, { [field]: value * scale });
+        if (byClient) {
+          const family = series.metric?.labels?.client_family;
+          if (family !== 'Dart' && family !== 'Mozilla') continue;
+          const prefix = family === 'Dart' ? 'mobile' : 'web';
+          // REDUCE_SUM preserves the histogram count. Client latency is recorded in seconds.
+          const sample = field === 'request_count' ? Number(point.value.distributionValue?.count)
+            : point.value.doubleValue == null ? NaN : point.value.doubleValue * 1000;
+          if (!Number.isFinite(sample)) continue;
+          Object.assign(row, { [`${prefix}_${field}`]: sample });
+        } else if (count) { row.request_count = (row.request_count || 0) + value; if (series.metric?.labels?.response_code_class?.startsWith('5')) row.error_count = (row.error_count || 0) + value; }
+        else Object.assign(row, { [field]: value });
         destination.set(timestamp, row);
       }
       if (!body.nextPageToken) break;
@@ -62,11 +73,10 @@ async function collectMonitoring(from: string, to: string): Promise<CloudMonitor
   await Promise.all([
     ...[95,99].map(n => collect(`p${n}_ms` as keyof CloudRunSystemPoint,'run.googleapis.com/request_latencies','ALIGN_SUM',`REDUCE_PERCENTILE_${n}`,false,windowSeconds,windowRows)),
     ...[50,95,99].map(n => collect(`p${n}_ms` as keyof CloudRunSystemPoint,'run.googleapis.com/request_latencies','ALIGN_SUM',`REDUCE_PERCENTILE_${n}`)),
-    // Real visitors only, without cron, the AI routes (meal analysis, label scans), uptime checks, crawlers or our
-    // SEO tools: the log-based metric `kallo_app_latency` in cal-487315, recorded in seconds. Optional, so a
-    // project without the metric still shows the rest of the page.
-    ...[95,99].map(n => collect(`app_p${n}_ms` as keyof CloudRunSystemPoint,APP_LATENCY_METRIC,'ALIGN_SUM',`REDUCE_PERCENTILE_${n}`,false,windowSeconds,windowRows,1000).catch(() => undefined)),
-    ...[50,95,99].map(n => collect(`app_p${n}_ms` as keyof CloudRunSystemPoint,APP_LATENCY_METRIC,'ALIGN_SUM',`REDUCE_PERCENTILE_${n}`,false,alignment,rows,1000).catch(() => undefined)),
+    // Keep the two populations separate even across revisions. Older projects may lack the metric.
+    ...[95,99].map(n => collect(`p${n}_ms` as keyof CloudRunSystemPoint,CLIENT_LATENCY_METRIC,'ALIGN_SUM',`REDUCE_PERCENTILE_${n}`,false,windowSeconds,windowRows).catch(() => undefined)),
+    ...[50,95,99].map(n => collect(`p${n}_ms` as keyof CloudRunSystemPoint,CLIENT_LATENCY_METRIC,'ALIGN_SUM',`REDUCE_PERCENTILE_${n}`).catch(() => undefined)),
+    collect('request_count',CLIENT_LATENCY_METRIC,'ALIGN_SUM','REDUCE_SUM').catch(() => undefined),
     collect('request_count','run.googleapis.com/request_count','ALIGN_SUM','REDUCE_SUM',true),
     collect('startup_p95_ms','run.googleapis.com/container/startup_latencies','ALIGN_SUM','REDUCE_PERCENTILE_95'),
     collect('cpu_p95','run.googleapis.com/container/cpu/utilizations','ALIGN_SUM','REDUCE_PERCENTILE_95'),
@@ -79,8 +89,10 @@ async function collectMonitoring(from: string, to: string): Promise<CloudMonitor
     from, to, alignment_seconds: alignment, collected_at: new Date().toISOString(),
     window_p95_ms: window?.p95_ms ?? null,
     window_p99_ms: window?.p99_ms ?? null,
-    window_app_p95_ms: window?.app_p95_ms ?? null,
-    window_app_p99_ms: window?.app_p99_ms ?? null,
+    window_mobile_p95_ms: window?.mobile_p95_ms ?? null,
+    window_mobile_p99_ms: window?.mobile_p99_ms ?? null,
+    window_web_p95_ms: window?.web_p95_ms ?? null,
+    window_web_p99_ms: window?.web_p99_ms ?? null,
     series: [...rows.values()].sort((a,b) => a.timestamp.localeCompare(b.timestamp)).map(row => ({ ...row, error_count: row.error_count || 0, error_rate: row.request_count ? (row.error_count || 0) / row.request_count : 0 })),
   };
 }

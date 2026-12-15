@@ -14,7 +14,7 @@ type TrendRow = { date: string } & Record<string, unknown>;
 
 /** One full-width daily trend, one line per model, with its own model rail. */
 export function TrendChart({
-  title, subtitle,
+  title, subtitle, tooltipNote,
   rows: inputRows,
   models,
   format,
@@ -27,6 +27,7 @@ export function TrendChart({
   partialLast = hourly, stacked = false, step = false, integer = false, totals = false, windowLabel, durationAxis = false, percent = false, seriesSubs = {}, note, compact = false, bare = false, height = 190,
   emptyMessage = "Nothing recorded in this window yet.",
 }: {
+  tooltipNote?: (row: Record<string, unknown>) => string | null;
   title: string;
   subtitle?: string;
   rows: TrendRow[];
@@ -92,7 +93,7 @@ export function TrendChart({
                 <Tooltip
                   allowEscapeViewBox={{x: false, y: false}}
                   cursor={bars ? { fill: "var(--console-hover)" } : { stroke: "var(--console-faint)", strokeDasharray: "3 4" }}
-                  content={(p) => <UsageTooltip active={p.active} payload={p.payload as never} label={p.label as string} models={byKey} format={format} />}
+                  content={(p) => <UsageTooltip note={tooltipNote} active={p.active} payload={p.payload as never} label={p.label as string} models={byKey} format={format} />}
                 />
                 {shown.map((m, index) => bars ? (
                   <Bar key={m.key} dataKey={m.key} stackId={stacked?"counts":undefined} maxBarSize={stacked||index === 0 ? 12 : 6} radius={stacked ? undefined : [1, 1, 0, 0]} fill={m.color} fillOpacity={focus.opacity(m.key)} isAnimationActive={animate} onAnimationEnd={() => setAnimate(false)} animationDuration={600}>

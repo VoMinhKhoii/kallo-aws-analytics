@@ -276,10 +276,14 @@ export type CloudRunSystemPoint = {
   normal_p50_ms?: number;
   normal_p95_ms?: number;
   normal_p99_ms?: number;
-  /** Real visitors, excluding AI routes, cron, bots and uptime checks (log-based metric kallo_app_latency). */
-  app_p50_ms?: number;
-  app_p95_ms?: number;
-  app_p99_ms?: number;
+  mobile_p50_ms?: number;
+  mobile_p95_ms?: number;
+  mobile_p99_ms?: number;
+  mobile_request_count?: number;
+  web_p50_ms?: number;
+  web_p95_ms?: number;
+  web_p99_ms?: number;
+  web_request_count?: number;
   startup_p95_ms?: number;
   cpu_p95?: number;
   memory_p95?: number;
@@ -295,11 +299,13 @@ export type CloudMonitoringResponse = {
   from: string;
   to: string;
   alignment_seconds: number;
-  /** Full-window percentiles for all Cloud Run requests and filtered App traffic. */
+  /** Full-window percentiles for all Cloud Run requests and each filtered client family. */
   window_p95_ms?: number | null;
   window_p99_ms?: number | null;
-  window_app_p95_ms?: number | null;
-  window_app_p99_ms?: number | null;
+  window_mobile_p95_ms?: number | null;
+  window_mobile_p99_ms?: number | null;
+  window_web_p95_ms?: number | null;
+  window_web_p99_ms?: number | null;
   collected_at: string;
   route_source?: "cloud-logging-dynamodb";
   route_points?: number;
