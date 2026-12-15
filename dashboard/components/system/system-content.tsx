@@ -14,6 +14,12 @@ import { useCloudMonitoring } from '@/lib/use-cloud-monitoring';
 import { useSessionRole } from '@/lib/use-auth';
 import { RunControl } from './run-control';
 import { PipelinePanel, usePipelineHealth } from './pipeline-health';
+
+const CLIENT_LATENCY_SINCE = new Date('2026-12-15T08:49:00Z');
+const coverageStart = CLIENT_LATENCY_SINCE.toLocaleString('en-US', {
+  timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
 export function System({win, setWin}: {win: string; setWin: (v: string) => void}) {
   const [asOf, setAsOf] = useState(() => new Date());
   const [tab, setTab] = useState('requests');
@@ -27,7 +33,8 @@ export function System({win, setWin}: {win: string; setWin: (v: string) => void}
   if (monitoring.loading || win === '24h' && chartMonitoring.loading) return <PageSkeleton title="System" cells={5} charts={1} />;
   const points = (monitoring.data?.series ?? []).map(p => ({...p, date: p.timestamp}));
   // Monitoring timestamps mark interval ends; display each interval at its UTC hour origin.
-  const chartSeries = (win === '24h' ? chartMonitoring.data?.series ?? [] : monitoring.data?.series ?? []);
+  const chartData = win === '24h' ? chartMonitoring.data : monitoring.data;
+  const chartSeries = chartData?.series ?? [];
   const hourlyPoints = new Map(chartSeries.map(p => [floorHour(new Date(Date.parse(p.timestamp) - 1).toISOString()), p]));
   const chartPoints = win === '24h' ? hourRange(window.to).map(date => ({...hourlyPoints.get(date), date})) : points;
   const requests = points.reduce((n,p) => n + (p.request_count ?? 0), 0); const errors = points.reduce((n,p) => n + (p.error_count ?? 0), 0);
@@ -38,8 +45,8 @@ export function System({win, setWin}: {win: string; setWin: (v: string) => void}
   const p95 = monitoring.data?.window_p95_ms ?? weightedPercentile(points, 'p95_ms', .95), p99 = monitoring.data?.window_p99_ms ?? weightedPercentile(points, 'p99_ms', .99);
   const pctile = monitoring.data?.window_p95_ms != null ? 'Window percentile' : 'Request-weighted percentile of interval percentiles';
   const client = tab === 'mobile' || tab === 'web' ? tab : null;
-  const interval = win === '30d' ? '6-hour' : 'Hourly';
-  const partialCoverage = window.from < '2026-12-15T08:48:56.483Z';
+  const interval = chartData?.alignment_seconds === 3600 ? 'Hourly' : chartData?.alignment_seconds === 21600 ? '6-hour' : 'Interval';
+  const partialCoverage = Date.parse(window.from) < CLIENT_LATENCY_SINCE.getTime();
   const tabs: MetricTab[] = [
     {key: 'requests', label: 'Requests', value: monitoring.data ? compact(requests) : '—', title: int(requests)},
     {key: 'errors', label: '5xx rate', value: requests ? pct(errors / requests) : '—', title: `${int(errors)} of ${int(requests)} requests returned 5xx`},
@@ -51,7 +58,7 @@ export function System({win, setWin}: {win: string; setWin: (v: string) => void}
     {key: 'startup', label: 'Avg startup p95', value: ms(startup)},
     ...(auth.role === 'founder' ? [{key: 'meals', label: 'Meal success, 24 h', value: pct(health.data?.success.find(r => r.window === '24h')?.rate), title: 'Meal pipeline: success, latency and the most common errors'}] : []),
   ];
-  const partial = (monitoring.data?.alignment_seconds ?? 86400) < 86400;
+  const partial = (chartData?.alignment_seconds ?? 86400) < 86400;
   const chart = {bare: true, compact: true, height: 340, partialLast: partial, windowLabel: win, hourly: win === '24h'} as const;
   const errorRows = chartPoints.map(p => ({date: p.date, rate: p.request_count ? (p.error_count ?? 0) / p.request_count : null}));
   return <div className="grid gap-8"><PageHeader title="System" window={win} onWindow={setWin} refreshing={monitoring.refreshing || chartMonitoring.refreshing} onRefresh={refresh} />{(monitoring.error ?? chartMonitoring.error) && <MetricSection title="Monitoring unavailable" error={monitoring.error ?? chartMonitoring.error} retry={refresh} />}
@@ -63,7 +70,7 @@ export function System({win, setWin}: {win: string; setWin: (v: string) => void}
         <p className="mb-3 text-sm text-muted-foreground">
           {client === 'mobile' ? 'Dart API calls including auth, excluding AI scans.' : 'Browser pages and assets, excluding API calls.'}
           {' '}{interval} percentiles below. The header covers the selected window.
-          {partialCoverage && ' Tracking began Dec 15, 2026 at 08:49 UTC.'}
+          {partialCoverage && ` Tracking began ${coverageStart} UTC.`}
         </p>
         <LazySeriesChart {...chart} title={client === 'mobile' ? 'Mobile API latency' : 'Website latency'}
           format="duration" rows={chartPoints}
