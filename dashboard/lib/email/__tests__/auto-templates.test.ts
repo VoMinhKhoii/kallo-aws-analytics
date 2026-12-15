@@ -106,7 +106,7 @@ test('a test send fills sample values and is marked [Test]', async () => {
   const sent: { subject: string; html: string; text: string; to: string[] }[] = [];
   const fetcher = (async (_: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return Response.json({ success: true, result: { message_id: 'm1' } }); }) as unknown as typeof fetch;
   const t = (await getAutoTemplate(db, 'auth_otp_signin'))!;
-  const results = await sendAutoTest('cloudflare', t.locales.en!.defaults, t, ['founder@example.test'], 'https://admin.example', fetcher);
+  const results = await sendAutoTest('cloudflare', t.locales.en!.defaults, t, 'en', ['founder@example.test'], 'https://admin.example', fetcher);
   assert.deepEqual(results, [{ to: 'founder@example.test', ok: true }]);
   assert.deepEqual([sent[0].subject, sent[0].html, sent[0].text, sent[0].to], ['[Test] Your Kallo code', '<p>483920</p>', 'Code: 483920', ['founder@example.test']]);
 });

@@ -127,9 +127,9 @@ export async function resetOverride(db: AppDb, key: string, lang: Locale, byEmai
 }
 
 /** A test of what is on screen, filled with sample values and marked [Test]. Never logged. */
-export async function sendAutoTest(provider: ProviderId, content: AutoContent, template: AutoTemplate, to: string[], origin: string, fetcher?: typeof fetch): Promise<{ to: string; ok: boolean; error?: string }[]> {
+export async function sendAutoTest(provider: ProviderId, content: AutoContent, template: AutoTemplate, lang: Locale, to: string[], origin: string, fetcher?: typeof fetch): Promise<{ to: string; ok: boolean; error?: string }[]> {
   if (!content.subject.trim() || !content.html.trim()) throw new EmailError('Add a subject and the HTML version before sending a test.');
-  const out = filled(content, sampleValues(template.variables));
+  const out = filled(content, sampleValues(template.variables, lang));
   const url = `${origin}/api/email/unsubscribe?test=1`;
   const results = await sendAll(provider, to.map(email => ({ to: email, subject: `[Test] ${out.subject}`, html: out.html, text: out.text || htmlToText(out.html), unsubscribeUrl: url })), fetcher);
   return results.map((r, i) => ({ to: to[i], ok: r.status === 'sent', ...(r.status === 'sent' ? {} : { error: r.error }) }));

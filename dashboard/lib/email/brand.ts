@@ -1,27 +1,22 @@
-// Kallo's campaign email brand: the light palette of kallo.fit (app/globals.css
-// in the Kallo app, `--kallo-*`), laid out like a newsletter: a paper column,
-// serif text, ink buttons and a dark footer. Email clients have no CSS
-// variables, so every value is a literal and every style is inline.
-// Sign-in and waitlist mail keep the app's dark layout; this is for campaigns.
-
 export const SITE_URL = 'https://kallo.fit';
+export const SUPPORT_EMAIL = 'support@kallo.fit';
 // Served from this dashboard's public/ folder (static files skip the login
 // check), so the renderer is given the origin to load them from.
 export const LOGO_INK = '/email/kallo-wordmark-ink.png';
-export const LOGO_LIGHT = '/email/kallo-wordmark-light.png';
+export const LOGO_WHITE = '/email/kallo-wordmark-white.png';
 
 export const EMAIL_COLORS = {
   page: '#ffffff',
-  paper: '#faf9f5',
+  paper: '#f0eae0',
   band: '#f3f1ec',
   ink: '#141413',
-  text: '#3d3d3a',
+  text: '#141413',
   muted: '#6e6d66',
   border: '#e8e6dc',
   accent: '#c9a87c',
   accentWash: '#f1e8da',
   umber: '#695e4e',
-  button: '#141413',
+  button: '#695e4e',
   buttonText: '#ffffff',
   footer: '#141413',
   footerText: '#b0aea5',
@@ -48,26 +43,30 @@ export const COLOR_NAMES: Record<keyof typeof EMAIL_COLORS, string> = {
 
 export const FONT_SANS = "'Helvetica Neue',Helvetica,Arial,sans-serif";
 export const FONT_SERIF = "Georgia,'Times New Roman',serif";
+// Same Lora Regular file as the Flutter app. Gmail can drop @font-face,
+// so use system fallbacks that default to level figures even without CSS.
+export const NUMBER_FONT_FACE = `<!--[if !mso]><!--><style>@font-face{font-family:Lora;font-weight:400;font-style:normal;font-display:swap;src:url('https://fonts.gstatic.com/s/lora/v37/0QI6MX1D_JOuGQbT0gvTJPa787weuyJG.ttf') format('truetype')}</style><!--<![endif]-->`;
+export const NUMBER_STYLE = "font-family:Lora,Baskerville,'Times New Roman',Times,serif;font-variant-numeric:lining-nums tabular-nums";
 
-/** Where a body splits into bands; each band after the first gets the next background. */
+/** Separate sections within the same card. */
 export const SECTION_BREAK = '<!-- section -->';
 
 export const LOCALES = ['en', 'vi'] as const;
 export type Locale = (typeof LOCALES)[number];
 export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', vi: 'Vietnamese' };
 
-export const FOOTER: Record<Locale, { tagline: string; sentTo: string; why: string; unsubscribe: string; defaultName: string }> = {
+export const FOOTER: Record<Locale, { support: string; sentTo: string; why: string; unsubscribe: string; defaultName: string }> = {
   en: {
-    tagline: 'Vietnamese meal tracking, without the guesswork.',
+    support: 'For support or feedback, email',
     sentTo: 'This email was sent to',
-    why: 'You’re getting it because you signed up for Kallo. Don’t want these?',
+    why: 'because you signed up for Kallo.',
     unsubscribe: 'Unsubscribe',
     defaultName: 'there',
   },
   vi: {
-    tagline: 'Theo dõi bữa ăn Việt, không còn phải đoán.',
+    support: 'Để được hỗ trợ hoặc gửi góp ý, vui lòng liên hệ',
     sentTo: 'Email này được gửi tới',
-    why: 'Bạn nhận được vì đã đăng ký Kallo. Không muốn nhận nữa?',
+    why: 'vì bạn đã đăng ký Kallo.',
     unsubscribe: 'Hủy đăng ký',
     defaultName: 'bạn',
   },

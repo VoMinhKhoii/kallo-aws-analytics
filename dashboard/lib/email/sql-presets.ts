@@ -30,9 +30,14 @@ export const SQL_PRESETS: SqlPreset[] = [
   {
     id: 'waitlist',
     label: 'Confirmed waitlist',
-    hint: 'Everyone who confirmed their waitlist email. The language comes from the waitlist signup.',
-    sql: `SELECT w.email, w.locale
+    hint: 'Uses the account language when available, then the waitlist signup language.',
+    sql: `SELECT w.email, coalesce(p.preferred_locale, w.locale) AS locale,
+  pp.display_name AS name, u.id AS user_id
 FROM public.waitlist_signups AS w
+LEFT JOIN auth.users AS u ON lower(u.email) = w.email
+  AND ${live}
+LEFT JOIN public.user_profiles AS p ON p.user_id = u.id
+LEFT JOIN public.public_profiles AS pp ON pp.user_id = u.id
 WHERE w.confirmed_at IS NOT NULL
 ORDER BY w.created_at`,
   },
