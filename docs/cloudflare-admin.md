@@ -195,3 +195,31 @@ global skills directory. Five MCP servers were registered in
 `cloudflare-builds`, and `cloudflare-observability`. Restart Codex to load them
 in a new session. Four use OAuth; the documentation server is public. Wrangler
 is already authenticated.
+
+## System latency by client
+
+The System page keeps the all-request Cloud Run p95. Two additional tabs use
+the `kallo_client_latency` distribution, grouped by `client_family` before
+calculating percentiles. Client identity is inferred from the user agent.
+
+- **Mobile API** covers Flutter's `Dart/` requests to `/api/`, including the
+  authentication proxy. Meal analysis, label scans and reminder ticks are excluded.
+- **Website** covers `Mozilla/` requests outside the API, including pages and
+  static assets. Browser API calls and unknown clients stay in the all-request
+  metric only. Known automated traffic is excluded from both tabs.
+
+The numbers measure Cloud Run request time. Cached responses served entirely
+at the edge and time spent on the device are outside this measurement.
+Each tooltip count comes from that client's histogram for the interval.
+The header uses the available samples across the selected window.
+
+For a new project, review the service filter and run from the repository root:
+
+```sh
+gcloud logging metrics create kallo_client_latency --project="$GCP_PROJECT_ID" \
+  --config-from-file=infra/monitoring/kallo_client_latency.json
+```
+
+Production collection began on 2026-12-15 at 08:49 UTC. Earlier samples in
+`kallo_app_latency` combine populations and cannot be backfilled into this split.
+Reverting the dashboard leaves both metrics collecting independently.
