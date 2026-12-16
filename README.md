@@ -8,7 +8,7 @@ The architecture is deliberately shaped by AWS Academy Learner Lab constraints: 
 
 ## Meal reader settings
 
-Founders can open **Rollouts → Meal pipeline v3 → Meal reader** to choose Claude Opus, Sonnet or Haiku 5.5, low or medium effort, and prompt caching off, for five minutes or for one hour. Changes require a reason and can be undone in Activity. The defaults are Opus, low and one hour. The full prompt, named fields and Haiku identity matching stay fixed. V3 comparison metrics include all reader selections in the chosen window.
+Founders can open **Rollouts → Meal pipeline v3 → Edit rollout** to choose Claude Opus, Sonnet or Haiku 5.5, low or medium effort, and prompt caching off, for five minutes or for one hour. The saved settings appear above the performance comparison. Expand **User overrides** to edit individual accounts. Changes require a reason and can be undone in Activity. The defaults are Opus, low and one hour. The full prompt, named fields and Haiku identity matching stay fixed. V3 comparison metrics include all reader selections in the chosen window.
 
 Apply Kallo’s `20261216181158_meal_reader_config.sql` migration and deploy its reader support before changing settings. The controls appear when `feature_flags.reader_config` exists. The app refreshes the flag within 30 seconds. The existing rollout and emergency switch still govern who gets v3.
 

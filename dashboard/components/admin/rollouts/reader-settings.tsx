@@ -11,6 +11,15 @@ const choices: Record<ReaderConfig[keyof ReaderConfig], string> = {
   '1h': '1 hour',
 };
 
+export function ReaderSummary({ value }: { value: ReaderConfig }) {
+  return readerKeys.map((key) => (
+    <div key={key}>
+      <dt className="text-xs text-muted-foreground">{labels[key]}</dt>
+      <dd className="mt-1 text-base font-medium">{choices[value[key]]}</dd>
+    </div>
+  ));
+}
+
 export function ReaderSettings({
   value,
   onChange,
@@ -21,14 +30,14 @@ export function ReaderSettings({
   disabled: boolean;
 }) {
   return (
-    <fieldset disabled={disabled} className="min-w-0 border-y border-border py-4">
-      <legend className="pr-2 text-sm font-medium text-foreground">Meal reader</legend>
-      <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+    <fieldset disabled={disabled} className="min-w-0">
+      <legend className="sr-only">Meal reader</legend>
+      <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground sm:grid-cols-3">
         {readerKeys.map((key) => (
-          <label key={key} className="grid min-w-0 gap-2">
+          <label key={key} className="grid min-w-0 gap-1.5 first:col-span-2 sm:first:col-span-1">
             {labels[key]}
             <select
-              className={field}
+              className={field + ' text-foreground'}
               value={value[key]}
               onChange={(e) => onChange(readerSchema.parse({ ...value, [key]: e.target.value }))}
             >
@@ -39,12 +48,6 @@ export function ReaderSettings({
           </label>
         ))}
       </div>
-      <p className="mt-3 text-xs leading-5 text-muted-foreground">
-        V3 always uses the full prompt and named fields. Food matching stays on Haiku 5.5.{' '}
-        {value.cache === 'off'
-          ? 'Each request pays the regular input rate.'
-          : `Cache writes cost ${value.cache === '5m' ? '1.25' : '2'}× the regular input rate.`}
-      </p>
     </fieldset>
   );
 }
