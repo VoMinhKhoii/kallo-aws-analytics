@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { Plus, X } from '@phosphor-icons/react/ssr';
 import {
+  MEAL_PIPELINE,
   ROLLOUT_PRESETS,
   describeFlagState,
   type FeatureFlagRecord,
 } from '@/lib/admin/rollouts/shared';
 import { button, field, formatTimestamp, mutateRollout, secondary } from './api';
+import { ReaderSettings } from './reader-settings';
 
 function sameList(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
@@ -152,6 +154,7 @@ export function FlagEditor({
     flag.allowUsers.filter((u) => !u.email).length +
     flag.denyUsers.filter((u) => !u.email).length;
 
+  const [readerConfig, setReaderConfig] = useState(flag.readerConfig);
   const [enabled, setEnabled] = useState(flag.enabled);
   const [rolloutPct, setRolloutPct] = useState(flag.rolloutPct);
   const [allowEmails, setAllowEmails] = useState<string[]>(initialAllow);
@@ -160,13 +163,15 @@ export function FlagEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const dirty =
-    enabled !== flag.enabled ||
-    rolloutPct !== flag.rolloutPct ||
-    !sameList(allowEmails, initialAllow) ||
-    !sameList(denyEmails, initialDeny);
+  const keepOverrides = sameList(allowEmails, initialAllow) && sameList(denyEmails, initialDeny);
+  const readerChanged =
+    readerConfig?.model !== flag.readerConfig?.model ||
+    readerConfig?.effort !== flag.readerConfig?.effort ||
+    readerConfig?.cache !== flag.readerConfig?.cache;
+  const dirty = readerChanged || enabled !== flag.enabled || rolloutPct !== flag.rolloutPct || !keepOverrides;
 
   function resetDraft() {
+    setReaderConfig(flag.readerConfig);
     setEnabled(flag.enabled);
     setRolloutPct(flag.rolloutPct);
     setAllowEmails(initialAllow);
@@ -183,6 +188,9 @@ export function FlagEditor({
       await mutateRollout({
         kind: 'update',
         key: flag.key,
+        expectedUpdatedAt: flag.updatedAt,
+        readerConfig: readerChanged ? readerConfig : undefined,
+        keepOverrides,
         enabled,
         rolloutPct,
         allowEmails,
@@ -317,6 +325,14 @@ export function FlagEditor({
         </p>
       </div>
 
+      {readerConfig ? (
+        <ReaderSettings value={readerConfig} onChange={setReaderConfig} disabled={busy} />
+      ) : flag.key === MEAL_PIPELINE && (
+        <p className="text-sm text-muted-foreground">
+          Meal reader settings will be available after the database migration.
+        </p>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <EmailChipList
           id={`allow-${flag.key}`}
@@ -341,7 +357,7 @@ export function FlagEditor({
       {unresolvedCount > 0 && (
         <p className="text-xs text-muted-foreground">
           Note: {unresolvedCount} stored override user ID(s) have no email in auth.users and will
-          be cleared on the next save.
+          be cleared only if you edit the override lists.
         </p>
       )}
 

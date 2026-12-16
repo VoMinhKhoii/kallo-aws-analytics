@@ -16,7 +16,7 @@ const WINDOW_HOURS: Record<RolloutWindow, number> = {
 function emptyVariant(version: 'single' | 'v2'): PipelineVariantStats {
   return {
     version,
-    label: version === 'single' ? 'Meal Pipeline v3 (Opus + Haiku)' : 'Current (v2 Grounded)',
+    label: version === 'single' ? 'Meal Pipeline v3' : 'Current (v2 Grounded)',
     runs: 0,
     uniqueUsers: 0,
     p50Ms: null,
@@ -160,7 +160,7 @@ export async function getPipelineComparison(
       version: row.pipeline_version,
       label:
         row.pipeline_version === 'single'
-          ? 'Meal Pipeline v3 (Opus + Haiku)'
+          ? 'Meal Pipeline v3'
           : 'Current (v2 Grounded)',
       runs: Number(row.runs ?? 0),
       uniqueUsers: Number(row.unique_users ?? 0),

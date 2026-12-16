@@ -3,6 +3,10 @@ import { sql } from 'drizzle-orm';
 import type { AppDb } from '@/lib/admin/db/client';
 import type { AdminUser } from '@/lib/admin/operator';
 import {
+  DEFAULT_READER,
+  MEAL_PIPELINE,
+  readerSchema,
+  type ReaderConfig,
   ROLLOUTS_MISSING,
   type FeatureFlagAuditRecord,
   type FeatureFlagRecord,
@@ -22,6 +26,7 @@ export class RolloutError extends Error {
 }
 
 interface RawFlagRow {
+  reader_config?: unknown;
   key: string;
   label: string;
   description: string;
@@ -56,9 +61,20 @@ function parseUuidArray(raw: unknown): string[] {
   return [];
 }
 
+// SELECT * distinguishes databases before the migration from a NULL (default) reader.
+function readerState(row: RawFlagRow) {
+  if (row.key !== MEAL_PIPELINE || !('reader_config' in row)) return {};
+  return { readerConfig: readerSchema.safeParse(row.reader_config).data ?? DEFAULT_READER };
+}
+
+function readerAssignment(config?: ReaderConfig) {
+  return config ? sql`reader_config = ${JSON.stringify(config)}::jsonb,` : sql``;
+}
+
 function parseSnapshot(raw: FeatureFlagSnapshot | string): FeatureFlagSnapshot {
   const obj = typeof raw === 'string' ? (JSON.parse(raw) as Partial<FeatureFlagSnapshot>) : raw;
   return {
+    ...(obj.readerConfig && { readerConfig: readerSchema.parse(obj.readerConfig) }),
     enabled: Boolean(obj.enabled),
     rolloutPct: Number(obj.rolloutPct ?? 0),
     allowUserIds: parseUuidArray(obj.allowUserIds),
@@ -118,7 +134,7 @@ async function resolveEmailsToUserIds(db: AppDb, emails: string[]): Promise<stri
 
 export async function listFeatureFlags(db: AppDb): Promise<FeatureFlagRecord[]> {
   const rows = (await db.execute(sql`
-    SELECT key, label, description, enabled, rollout_pct, allow_user_ids, deny_user_ids, updated_at, updated_by_email
+    SELECT *
     FROM public.feature_flags
     ORDER BY key ASC
   `)) as unknown as RawFlagRow[];
@@ -133,8 +149,10 @@ export async function listFeatureFlags(db: AppDb): Promise<FeatureFlagRecord[]> 
 
   return rows.map((row) => ({
     key: row.key,
-    label: row.label,
-    description: row.description,
+    ...readerState(row),
+    label: row.key === MEAL_PIPELINE ? 'Meal pipeline v3' : row.label,
+    description: row.key === MEAL_PIPELINE
+      ? 'Single-call meal analysis with Haiku 5.5 food matching.' : row.description,
     enabled: Boolean(row.enabled),
     rolloutPct: Number(row.rollout_pct),
     allowUsers: toUsers(parseUuidArray(row.allow_user_ids)),
@@ -189,7 +207,7 @@ export async function updateFeatureFlag(
   await deps.db.transaction(async (tx) => {
     const db = tx as unknown as AppDb;
     const [existing] = (await db.execute(sql`
-      SELECT key, label, description, enabled, rollout_pct, allow_user_ids, deny_user_ids, updated_at, updated_by_email
+      SELECT *
       FROM public.feature_flags
       WHERE key = ${input.key}
       FOR UPDATE
@@ -198,20 +216,27 @@ export async function updateFeatureFlag(
       throw new RolloutError(`Feature flag "${input.key}" was not found.`, 404);
     }
 
-    const allowUserIds = await resolveEmailsToUserIds(db, input.allowEmails);
-    const denyUserIds = await resolveEmailsToUserIds(db, input.denyEmails);
+    if (input.expectedUpdatedAt && input.expectedUpdatedAt !== toIso(existing.updated_at)) {
+      throw new RolloutError('This rollout changed. Reload before saving.', 409);
+    }
 
     const before: FeatureFlagSnapshot = {
+      ...readerState(existing),
       enabled: Boolean(existing.enabled),
       rolloutPct: Number(existing.rollout_pct),
       allowUserIds: parseUuidArray(existing.allow_user_ids),
       denyUserIds: parseUuidArray(existing.deny_user_ids),
     };
+    if (input.readerConfig && !before.readerConfig) {
+      throw new RolloutError('The meal reader migration is required before saving settings.', 503);
+    }
     const after: FeatureFlagSnapshot = {
+      ...readerState(existing),
+      ...(input.readerConfig && { readerConfig: input.readerConfig }),
       enabled: input.enabled,
       rolloutPct: input.rolloutPct,
-      allowUserIds,
-      denyUserIds,
+      allowUserIds: input.keepOverrides ? before.allowUserIds : await resolveEmailsToUserIds(db, input.allowEmails),
+      denyUserIds: input.keepOverrides ? before.denyUserIds : await resolveEmailsToUserIds(db, input.denyEmails),
     };
 
     await db.execute(sql`
@@ -220,6 +245,7 @@ export async function updateFeatureFlag(
           rollout_pct = ${after.rolloutPct},
           allow_user_ids = ${uuidArraySql(after.allowUserIds)},
           deny_user_ids = ${uuidArraySql(after.denyUserIds)},
+          ${readerAssignment(input.readerConfig)}
           updated_at = ${now.toISOString()}::timestamptz,
           updated_by_email = ${admin.email}
       WHERE key = ${input.key}
@@ -280,7 +306,7 @@ export async function undoFeatureFlagChange(
 
     targetKey = auditRow.flag_key;
     const [current] = (await db.execute(sql`
-      SELECT key, label, description, enabled, rollout_pct, allow_user_ids, deny_user_ids, updated_at, updated_by_email
+      SELECT *
       FROM public.feature_flags
       WHERE key = ${targetKey}
       FOR UPDATE
@@ -306,12 +332,14 @@ export async function undoFeatureFlagChange(
     }
 
     const beforeUndo: FeatureFlagSnapshot = {
+      ...readerState(current),
       enabled: Boolean(current.enabled),
       rolloutPct: Number(current.rollout_pct),
       allowUserIds: parseUuidArray(current.allow_user_ids),
       denyUserIds: parseUuidArray(current.deny_user_ids),
     };
-    const restored = parseSnapshot(auditRow.before_state);
+    const previous = parseSnapshot(auditRow.before_state);
+    const restored = { ...readerState(current), ...previous };
 
     await db.execute(sql`
       UPDATE public.feature_flags
@@ -319,6 +347,7 @@ export async function undoFeatureFlagChange(
           rollout_pct = ${restored.rolloutPct},
           allow_user_ids = ${uuidArraySql(restored.allowUserIds)},
           deny_user_ids = ${uuidArraySql(restored.denyUserIds)},
+          ${readerAssignment(previous.readerConfig)}
           updated_at = ${now.toISOString()}::timestamptz,
           updated_by_email = ${admin.email}
       WHERE key = ${targetKey}

@@ -131,6 +131,7 @@ export default function RolloutsPage() {
                             flag.allowUsers,
                             flag.denyUsers,
                             flag.updatedAt,
+                            flag.readerConfig,
                           ])}
                           flag={flag}
                           onSaved={onSaved}

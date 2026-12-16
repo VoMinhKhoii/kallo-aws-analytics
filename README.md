@@ -6,6 +6,12 @@ Kallo Analytics Plane is a low-cost analytics and operations layer for `kallo.fi
 
 The architecture is deliberately shaped by AWS Academy Learner Lab constraints: a USD 50 total budget, `us-east-1` only, the pre-existing `LabRole`, restricted service availability, and tight Glue and Lambda limits. The persistent data stack therefore favors scheduled batch processing and pay-per-request storage, while the costlier ALB and ECS presentation stack is disposable and should run only for development or demonstrations.
 
+## Meal reader settings
+
+Founders can open **Rollouts → Meal pipeline v3 → Meal reader** to choose Claude Opus, Sonnet or Haiku 5.5, low or medium effort, and prompt caching off, for five minutes or for one hour. Changes require a reason and can be undone in Activity. The defaults are Opus, low and one hour. The full prompt, named fields and Haiku identity matching stay fixed. V3 comparison metrics include all reader selections in the chosen window.
+
+Apply Kallo’s `20261216181158_meal_reader_config.sql` migration and deploy its reader support before changing settings. The controls appear when `feature_flags.reader_config` exists. The app refreshes the flag within 30 seconds. The existing rollout and emergency switch still govern who gets v3.
+
 ## Architecture
 
 ```mermaid
