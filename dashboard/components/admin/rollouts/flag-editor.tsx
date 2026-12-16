@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Plus, X } from '@phosphor-icons/react/ssr';
 import {
   MEAL_PIPELINE,
+  readerKeys,
   ROLLOUT_PRESETS,
   describeFlagState,
   type FeatureFlagRecord,
@@ -164,10 +165,7 @@ export function FlagEditor({
   const [error, setError] = useState('');
 
   const keepOverrides = sameList(allowEmails, initialAllow) && sameList(denyEmails, initialDeny);
-  const readerChanged =
-    readerConfig?.model !== flag.readerConfig?.model ||
-    readerConfig?.effort !== flag.readerConfig?.effort ||
-    readerConfig?.cache !== flag.readerConfig?.cache;
+  const readerChanged = readerKeys.some((key) => readerConfig?.[key] !== flag.readerConfig?.[key]);
   const dirty = readerChanged || enabled !== flag.enabled || rolloutPct !== flag.rolloutPct || !keepOverrides;
 
   function resetDraft() {

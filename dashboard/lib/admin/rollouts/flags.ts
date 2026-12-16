@@ -67,6 +67,16 @@ function readerState(row: RawFlagRow) {
   return { readerConfig: readerSchema.safeParse(row.reader_config).data ?? DEFAULT_READER };
 }
 
+function snapshotOf(row: RawFlagRow): FeatureFlagSnapshot {
+  return {
+    ...readerState(row),
+    enabled: Boolean(row.enabled),
+    rolloutPct: Number(row.rollout_pct),
+    allowUserIds: parseUuidArray(row.allow_user_ids),
+    denyUserIds: parseUuidArray(row.deny_user_ids),
+  };
+}
+
 function readerAssignment(config?: ReaderConfig) {
   return config ? sql`reader_config = ${JSON.stringify(config)}::jsonb,` : sql``;
 }
@@ -220,18 +230,12 @@ export async function updateFeatureFlag(
       throw new RolloutError('This rollout changed. Reload before saving.', 409);
     }
 
-    const before: FeatureFlagSnapshot = {
-      ...readerState(existing),
-      enabled: Boolean(existing.enabled),
-      rolloutPct: Number(existing.rollout_pct),
-      allowUserIds: parseUuidArray(existing.allow_user_ids),
-      denyUserIds: parseUuidArray(existing.deny_user_ids),
-    };
+    const before = snapshotOf(existing);
     if (input.readerConfig && !before.readerConfig) {
       throw new RolloutError('The meal reader migration is required before saving settings.', 503);
     }
     const after: FeatureFlagSnapshot = {
-      ...readerState(existing),
+      ...before,
       ...(input.readerConfig && { readerConfig: input.readerConfig }),
       enabled: input.enabled,
       rolloutPct: input.rolloutPct,
@@ -331,15 +335,9 @@ export async function undoFeatureFlagChange(
       );
     }
 
-    const beforeUndo: FeatureFlagSnapshot = {
-      ...readerState(current),
-      enabled: Boolean(current.enabled),
-      rolloutPct: Number(current.rollout_pct),
-      allowUserIds: parseUuidArray(current.allow_user_ids),
-      denyUserIds: parseUuidArray(current.deny_user_ids),
-    };
+    const beforeUndo = snapshotOf(current);
     const previous = parseSnapshot(auditRow.before_state);
-    const restored = { ...readerState(current), ...previous };
+    const restored = { ...beforeUndo, ...previous };
 
     await db.execute(sql`
       UPDATE public.feature_flags

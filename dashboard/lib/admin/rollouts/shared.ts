@@ -13,6 +13,7 @@ export const readerSchema = z.strictObject({
 });
 export type ReaderConfig = z.infer<typeof readerSchema>;
 export const DEFAULT_READER: ReaderConfig = { model: 'opus', effort: 'low', cache: '1h' };
+export const readerKeys = readerSchema.keyof().options;
 export const READER_MODELS = { opus: 'Opus 5.5', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5' };
 
 export interface FeatureFlagUser {
