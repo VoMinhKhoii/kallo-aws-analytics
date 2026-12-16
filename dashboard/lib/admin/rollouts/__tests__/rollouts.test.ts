@@ -477,3 +477,63 @@ test('getPipelineComparison compares single vs v2, joins cost, and excludes repl
   assert.ok(cmp.v2.avgCostPer1kUsd != null);
   assert.ok(Math.abs(cmp.v2.avgCostPer1kUsd - 7.0) < 1e-6);
 });
+
+test('only the v3 reader accepts known model, effort and cache combinations with a version', () => {
+  const readerConfig = { model: 'sonnet', effort: 'medium', cache: '5m' };
+  const input = {
+    kind: 'update', key: 'meal_pipeline_v3', enabled: true, rolloutPct: 50,
+    reason: 'Compare costs', readerConfig, expectedUpdatedAt: new Date().toISOString(),
+  };
+  assert.equal(rolloutActionSchema.safeParse(input).success, true);
+  for (const patch of [{ cache: '1d' }, { effort: 'high' }, { model: 'custom' }, { compact: true }]) {
+    assert.equal(rolloutActionSchema.safeParse({ ...input, readerConfig: { ...readerConfig, ...patch } }).success, false);
+  }
+  assert.equal(rolloutActionSchema.safeParse({ ...input, key: 'other' }).success, false);
+  assert.equal(rolloutActionSchema.safeParse({ ...input, expectedUpdatedAt: undefined }).success, false);
+});
+
+test('reader edits preserve unresolved overrides, reject stale writes, audit and undo the settings', async (t) => {
+  const { db, pg } = await createFixture();
+  t.after(() => pg.close());
+  await pg.exec('UPDATE auth.users SET email = NULL');
+  const [old] = await listFeatureFlags(db);
+  assert.equal(old.readerConfig, undefined);
+  const readerConfig = { model: 'sonnet', effort: 'medium', cache: '5m' } as const;
+  const input = updateRolloutInputSchema.parse({
+    kind: 'update', key: old.key, enabled: true, rolloutPct: 50, readerConfig,
+    expectedUpdatedAt: old.updatedAt, keepOverrides: true, reason: 'Try Sonnet',
+  });
+  await assert.rejects(updateFeatureFlag(admin, input, { db }), { status: 503 });
+  await pg.exec('ALTER TABLE "feature_flags" ADD COLUMN "reader_config" jsonb;');
+  const defaults = { model: 'opus', effort: 'low', cache: '1h' };
+  assert.deepEqual((await listFeatureFlags(db))[0].readerConfig, defaults);
+  const edited = await updateFeatureFlag(admin, input, { db });
+  assert.deepEqual(edited.readerConfig, readerConfig);
+  assert.deepEqual(edited.allowUsers, old.allowUsers);
+  assert.equal(edited.rolloutPct, old.rolloutPct);
+  await assert.rejects(updateFeatureFlag(admin, input, { db }), { status: 409 });
+  const audit = await listFeatureFlagAudit(db);
+  assert.equal(audit.length, 1);
+  assert.deepEqual(audit[0].beforeState.readerConfig, defaults);
+  assert.deepEqual(audit[0].afterState.readerConfig, readerConfig);
+  assert.match(describeFlagState(audit[0].afterState), /Sonnet 5.5 · medium · cache 5m/);
+  const restored = await undoFeatureFlagChange(admin, audit[0].id, 'Restore defaults', { db });
+  assert.deepEqual(restored.readerConfig, defaults);
+  assert.deepEqual(restored.allowUsers, old.allowUsers);
+});
+
+test('legacy rollout edits and pre-migration undo snapshots preserve the reader', async (t) => {
+  const { db, pg } = await createFixture();
+  t.after(() => pg.close());
+  const input = updateRolloutInputSchema.parse({
+    kind: 'update', key: 'meal_pipeline_v3', enabled: true, rolloutPct: 75, reason: 'Change audience',
+  });
+  await updateFeatureFlag(admin, input, { db });
+  const [audit] = await listFeatureFlagAudit(db);
+  const reader = { model: 'haiku', effort: 'low', cache: 'off' };
+  await pg.exec(`ALTER TABLE feature_flags ADD COLUMN reader_config jsonb;
+    UPDATE feature_flags SET reader_config = '${JSON.stringify(reader)}'::jsonb;`);
+  const restored = await undoFeatureFlagChange(admin, audit.id, 'Restore rollout', { db });
+  assert.deepEqual(restored.readerConfig, reader);
+  assert.deepEqual((await updateFeatureFlag(admin, input, { db })).readerConfig, reader);
+});

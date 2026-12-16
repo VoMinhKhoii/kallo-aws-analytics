@@ -10,7 +10,6 @@ import {
 import { useSessionRole } from '@/lib/use-auth';
 import { useRefocus } from '@/lib/use-refocus';
 import { useUrlState } from '@/lib/use-url-state';
-import { MetricSection } from '@/components/shared/metric-section';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { UrlTabs } from '@/components/shared/url-tabs';
@@ -87,13 +86,13 @@ export default function RolloutsPage() {
             setSaved(false);
           }}
           items={[
-            { value: 'flags', label: 'Rollouts' },
+            { value: 'flags', label: 'Overview' },
             { value: 'activity', label: 'Activity' },
           ]}
         >
           {saved && (
             <p role="status" className="text-sm text-foreground mark-good">
-              Rollout saved and recorded in Activity. Kallo picks up changes within 30 seconds.
+              Saved. Changes take effect within 30 seconds.
             </p>
           )}
           {error && (
@@ -107,39 +106,23 @@ export default function RolloutsPage() {
           {loading && !data && <PageSkeleton title="Rollouts" cells={4} charts={0} rows />}
 
           {data && tab === 'flags' && (
-            <div className="grid gap-10">
+            <div className="grid min-w-0 gap-8">
+              {!data.flagsReady ? (
+                <p className="text-sm text-muted-foreground">{ROLLOUTS_MISSING}</p>
+              ) : data.flags.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No rollouts yet.</p>
+              ) : (
+                <div className="grid min-w-0 gap-6">
+                  {data.flags.map((flag) => (
+                    <FlagEditor
+                      key={JSON.stringify(flag)}
+                      flag={flag}
+                      onSaved={onSaved}
+                    />
+                  ))}
+                </div>
+              )}
               <ComparisonPanel comparison={data.comparison} />
-              <div className="max-w-3xl">
-                <MetricSection
-                  title="Feature flags"
-                  empty={data.flagsReady && data.flags.length === 0}
-                  emptyLabel="No feature flags seeded yet."
-                >
-                  {!data.flagsReady ? (
-                    <p className="text-sm text-muted-foreground">
-                      {ROLLOUTS_MISSING} Rollout controls will appear here once Kallo’s
-                      feature-flags migration is applied.
-                    </p>
-                  ) : (
-                    <div className="grid gap-8">
-                      {data.flags.map((flag) => (
-                        <FlagEditor
-                          key={JSON.stringify([
-                            flag.key,
-                            flag.enabled,
-                            flag.rolloutPct,
-                            flag.allowUsers,
-                            flag.denyUsers,
-                            flag.updatedAt,
-                          ])}
-                          flag={flag}
-                          onSaved={onSaved}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </MetricSection>
-              </div>
             </div>
           )}
 
