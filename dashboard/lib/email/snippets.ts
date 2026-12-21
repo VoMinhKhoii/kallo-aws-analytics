@@ -1,4 +1,4 @@
-import { EMAIL_COLORS as C, FONT_SANS, NUMBER_STYLE, SECTION_BREAK, SITE_URL, SUPPORT_EMAIL } from './brand';
+import { appLink, EMAIL_COLORS as C, FONT_SANS, NUMBER_STYLE, SECTION_BREAK, SITE_URL, SUPPORT_EMAIL } from './brand';
 import { primaryButton } from './frame';
 import type { CampaignContent } from './render';
 import type { AudienceInput } from './input';
@@ -46,9 +46,6 @@ export const SNIPPETS: { label: string; html: string }[] = [
 ];
 
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6775761392';
-
-/** A page in the app, in the reader's language. The iOS app claims /logging; elsewhere a signed-out reader signs in on the web and lands back here. */
-export const appLink = (locale: Locale, route: 'logging' | 'circle' | 'dashboard') => `${SITE_URL}/${locale}/${route}`;
 
 /** Ready-made buttons with real links, worded for the language being edited. */
 export const BUTTON_SNIPPETS: { id: string; label: Record<Locale, string>; url: (locale: Locale) => string }[] = [

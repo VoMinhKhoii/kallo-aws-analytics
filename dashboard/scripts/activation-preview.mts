@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { LOGO_INK, LOGO_WHITE, NUMBER_STYLE, SITE_URL, type Locale } from '../lib/email/brand';
+import { appLink, LOGO_INK, LOGO_WHITE, NUMBER_STYLE, type Locale } from '../lib/email/brand';
 import { cleanName, escapeHtml, greeting, messageFrame, primaryButton, type Mode } from '../lib/email/frame';
 import { htmlToText } from '../lib/email/render';
 
@@ -68,7 +68,7 @@ ${c.intro.map(paragraph).join('')}
 <span class="number" style="display:inline-block;margin-top:4px;${NUMBER_STYLE};font-size:56px;line-height:60px;font-weight:400;color:inherit">${number}</span></p>
 <p style="margin:0 0 24px;text-align:center;font-size:14px;line-height:22px">${c.reminder}</p>
 ${c.draw.map(paragraph).join('')}
-${primaryButton(c.cta, `${SITE_URL}/${locale}/logging`, mode)}
+${primaryButton(c.cta, appLink(locale, 'logging'), mode)}
 ${paragraph(c.closing)}<p style="margin:0">${c.signature}</p>`;
   const html = messageFrame({ locale, body, mode, logoPosition, ink: `cid:${ink.content_id}`, white: `cid:${white.content_id}` });
   const attachments = [ink, white].filter(a => html.includes(`src="cid:${a.content_id}"`));

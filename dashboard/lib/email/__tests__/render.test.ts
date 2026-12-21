@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { htmlToText, pickLocale, renderEmail, unknownTags, type CampaignContent } from '../render';
-import { TEMPLATES } from '../snippets';
+import { buttonSnippet, TEMPLATES } from '../snippets';
 import { createLinkToken, verifyLinkToken } from '../link-token';
 
 const content = (en: Partial<CampaignContent['en']>, vi: Partial<CampaignContent['vi']> = {}): CampaignContent => ({
@@ -171,21 +171,20 @@ test('the weekly draw uses lining figures in both languages', () => {
   }
 });
 
-test('button snippets open the matching localized app page, and only the store button goes to Apple', async () => {
-  const { buttonSnippet } = await import('../snippets');
-  const routes: Record<string, string> = { 'first-meal': 'logging', 'log-meal': 'logging', circle: 'circle', invite: 'circle', open: 'dashboard', activate: 'dashboard' };
-  const labels: Record<string, Record<'en' | 'vi', string>> = {
-    'first-meal': { en: 'Log your first meal', vi: 'Ghi lại bữa ăn đầu tiên' },
-    'log-meal': { en: 'Log a meal now', vi: 'Ghi bữa ăn ngay' },
-    circle: { en: 'Open your Circle', vi: 'Mở Vòng kết nối' },
-    invite: { en: 'Send invites now', vi: 'Gửi lời mời ngay' },
-    open: { en: 'Open Kallo', vi: 'Mở Kallo' },
+test('button snippets open the matching localized app page, and only the store button goes to Apple', () => {
+  const buttons = {
+    'first-meal': { route: 'logging', en: 'Log your first meal', vi: 'Ghi lại bữa ăn đầu tiên' },
+    'log-meal': { route: 'logging', en: 'Log a meal now', vi: 'Ghi bữa ăn ngay' },
+    circle: { route: 'circle', en: 'Open your Circle', vi: 'Mở Vòng kết nối' },
+    invite: { route: 'circle', en: 'Send invites now', vi: 'Gửi lời mời ngay' },
+    open: { route: 'dashboard', en: 'Open Kallo', vi: 'Mở Kallo' },
+    activate: { route: 'dashboard', en: 'Activate your account', vi: 'Kích hoạt tài khoản' },
   };
   for (const locale of ['en', 'vi'] as const) {
-    for (const [id, route] of Object.entries(routes)) {
+    for (const [id, { route, ...labels }] of Object.entries(buttons)) {
       const html = buttonSnippet(id, locale);
       assert.ok(html.includes(`href="https://kallo.fit/${locale}/${route}"`), `${id} ${locale}`);
-      if (labels[id]) assert.ok(html.includes(`>${labels[id][locale]}</a>`), `${id} ${locale} label`);
+      assert.ok(html.includes(`>${labels[locale]}</a>`), `${id} ${locale} label`);
     }
     assert.ok(buttonSnippet('app-store', locale).includes('href="https://apps.apple.com/app/id6775761392"'));
   }
