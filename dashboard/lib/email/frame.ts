@@ -74,7 +74,7 @@ function colors(mode: Mode) {
 export function primaryButton(label: string, url: string, mode: Mode = 'flat') {
   const { fixed, palette } = colors(mode);
   return `<table ${table} width="100%"><tr><td align="center" style="padding:8px 0 26px">
-<table ${table}><tr><td class="cta" style="background-color:${palette.button};${fixed === 'aurora' ? `background-image:${auroraSweep};` : ''}border-radius:30px">
+<table ${table}><tr><td class="cta" style="background-color:${palette.button};${fixed === 'aurora' ? `background-image:${auroraSweep};` : ''}border-radius:12px">
 <a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 26px;font:600 16px/22px ${FONT_SANS};text-decoration:none;color:${palette.label}">${escapeHtml(label)}</a>
 </td></tr></table></td></tr></table>`;
 }

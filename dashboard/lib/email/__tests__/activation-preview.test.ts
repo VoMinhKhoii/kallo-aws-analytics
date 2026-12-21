@@ -22,6 +22,9 @@ for (const locale of ['vi', 'en'] as const) {
     assert.match(header, /<\/td><\/tr>\s*<tr>$/);
     assert.doesNotMatch(card, /<img|<h1/);
     assert.ok(text.startsWith(locale === 'vi' ? 'Chào Mai & Co,' : 'Hi Mai & Co,'));
+    const signature = locale === 'vi' ? 'Thân mến,\nĐội ngũ Kallo' : 'Warmly,\nThe Kallo team';
+    assert.ok(text.includes(signature));
+    assert.ok(card.includes(signature.replace('\n', '<br>')));
     assert.doesNotMatch(header, /alt="Kallo"/);
     assert.doesNotMatch(header, /u \+ \.kallo-mail \.copy\{background-color:/);
     assert.match(header, /class="message"/);
@@ -34,6 +37,8 @@ for (const locale of ['vi', 'en'] as const) {
     const numberBlock = html.match(/<p [^>]*>[^<]*<br>\s*<span class="number"[^>]*>537<\/span><\/p>/)?.[0];
     assert.ok(numberBlock);
     assert.doesNotMatch(numberBlock, /background|border/);
+    assert.match(html, /class="cta" style="background-color:#141413;border-radius:12px"/);
+    assert.match(text, locale === 'vi' ? /5 con số trúng thưởng/ : /5 winning numbers/);
     const loggingUrl = `https://kallo.fit/${locale}/logging`;
     assert.ok(html.includes(`href="${loggingUrl}"`));
     for (const part of [text, html]) {
@@ -56,7 +61,7 @@ for (const locale of ['vi', 'en'] as const) {
 test('an absent display name or a relay address never becomes a salutation', () => {
   for (const name of [undefined, null, '  ', 'random@privaterelay.appleid.com']) {
     const { subject, html, text } = activationPreview('en', name, 88);
-    assert.match(subject, /Thank you for waiting! 🎉 Your Kallo lucky number is 88/);
+    assert.match(subject, /Thanks for joining us! 🎉 Your lucky number is 88/);
     assert.match(html, />Hi,<\/p>/);
     assert.match(text, /Hi,\n\nThank you/);
     assert.doesNotMatch(subject + html + text, /privaterelay|undefined|null/);
@@ -101,7 +106,7 @@ test('fixed panels use the inbox theme for the logo and start notification text 
       assert.equal(header.match(/<img/g)?.length, 2);
       for (const logo of attachments) assert.ok(header.includes('src="cid:' + logo.content_id + '" alt=""'));
       assert.ok(text.startsWith(locale === 'vi' ? 'Chào bạn,' : 'Hi,'));
-      assert.match(html, fixed === 'light' ? /class="cta"[^>]*background-color:#695e4e[^>]*>\s*<a [^>]*color:#ffffff/ :
+      assert.match(html, fixed === 'light' ? /class="cta"[^>]*background-color:#141413[^>]*>\s*<a [^>]*color:#ffffff/ :
         fixed === 'flat' ? /class="cta"[^>]*background-color:#fefbf6[^>]*>\s*<a [^>]*color:#2c2416/ :
           /class="cta"[^>]*background-color:#ffd2b0[^>]*>\s*<a [^>]*color:#141413/);
       assert.ok(html.includes('href="https://kallo.fit/' + locale + '/logging"'));

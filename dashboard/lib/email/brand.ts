@@ -1,4 +1,6 @@
 export const SITE_URL = 'https://kallo.fit';
+/** A page in the app, in the reader's language. The iOS app claims /logging; elsewhere a signed-out reader signs in on the web and lands back here. */
+export const appLink = (locale: Locale, route: 'logging' | 'circle' | 'dashboard') => `${SITE_URL}/${locale}/${route}`;
 export const SUPPORT_EMAIL = 'support@kallo.fit';
 // Served from this dashboard's public/ folder (static files skip the login
 // check), so the renderer is given the origin to load them from.
@@ -16,7 +18,7 @@ export const EMAIL_COLORS = {
   accent: '#c9a87c',
   accentWash: '#f1e8da',
   umber: '#695e4e',
-  button: '#695e4e',
+  button: '#141413',
   buttonText: '#ffffff',
   footer: '#141413',
   footerText: '#b0aea5',
@@ -34,7 +36,7 @@ export const COLOR_NAMES: Record<keyof typeof EMAIL_COLORS, string> = {
   accent: 'Accent (tan)',
   accentWash: 'Accent wash',
   umber: 'Umber',
-  button: 'Button',
+  button: 'Button (ink)',
   buttonText: 'Button text',
   footer: 'Footer',
   footerText: 'Footer text',

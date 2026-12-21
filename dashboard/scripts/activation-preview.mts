@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { LOGO_INK, LOGO_WHITE, NUMBER_STYLE, SITE_URL, type Locale } from '../lib/email/brand';
+import { appLink, LOGO_INK, LOGO_WHITE, NUMBER_STYLE, type Locale } from '../lib/email/brand';
 import { cleanName, escapeHtml, greeting, messageFrame, primaryButton, type Mode } from '../lib/email/frame';
 import { htmlToText } from '../lib/email/render';
 
@@ -10,7 +10,7 @@ const wordmark = (id: string, path: string) => ({
 });
 const ink = wordmark('kallo-ink', LOGO_INK);
 const white = wordmark('kallo-white', LOGO_WHITE);
-function copy(locale: Locale, name: string, number: string) {
+function copy(locale: Locale, number: string) {
   if (locale === 'vi') return {
     subject: `Cảm ơn vì đã đến! 🎉 Con số may mắn của bạn là ${number} 🍀`,
     intro: [
@@ -19,29 +19,31 @@ function copy(locale: Locale, name: string, number: string) {
     ],
     label: 'Số may mắn của bạn là',
     draw: [
-      'Mỗi tuần, tụi mình sẽ công bố một con số trúng thưởng trên tài khoản Threads của Kallo.',
-      `Nếu số của bạn trùng khớp, bạn chỉ cần bình luận <strong>${number}</strong> dưới bài đăng đó rồi nhắn tin kèm ảnh chụp màn hình cho Kallo để nhận thêm <strong>30 ngày Kallo Premium miễn phí</strong> như một món quà cảm ơn từ tụi mình nhé.`,
+      'Mỗi tuần, tụi mình sẽ công bố 5 con số trúng thưởng trên Threads, Facebook và Instagram của Kallo.',
+      `Để tham gia, hãy bình luận <strong>${number}</strong> dưới bài đăng quay số của Kallo trên Facebook, Instagram hoặc Threads.`,
+      'Theo dõi bài đăng tiếp theo. Nếu số của bạn trúng thưởng, hãy nhắn cho Kallo kèm ảnh chụp màn hình email này và địa chỉ email đăng ký để nhận thêm <strong>30 ngày Kallo Premium miễn phí</strong> nhé!',
       'Trong lúc chờ quay số, Kallo còn rất nhiều phần quà hấp dẫn đang chờ bạn qua các nhiệm vụ ngay trong app 🎁 Mong bạn sẽ có những trải nghiệm thật vui và trọn vẹn cùng Kallo nhé!',
     ],
     cta: 'Ghi lại bữa ăn đầu tiên',
     closing: 'Một lần nữa cảm ơn bạn vì đã ở đây cùng Kallo ngay từ những bước đầu tiên. Hy vọng Kallo sẽ là người bạn đồng hành giúp bạn đạt được mục tiêu của mình. Cùng cố lên nhé!&nbsp;💪',
-    signature: 'Thương gửi từ đội ngũ Kallo,',
+    signature: 'Thân mến,<br>Đội ngũ Kallo',
     reminder: 'Mỗi tài khoản chỉ có một số may mắn. Hãy lưu email này để tra cứu khi cần.',
   };
   return {
-    subject: `Thank you for waiting${name ? ', ' + name : ''}! 🎉 Your Kallo lucky number is ${number} 🍀`,
+    subject: `Thanks for joining us! 🎉 Your lucky number is ${number} 🍀`,
     intro: [
-      'Thank you so much for sticking with us on the waitlist and becoming one of the very first people to try Kallo. As a small team building this from scratch, having you show up on day one and give Kallo a chance genuinely means the world to us.',
-      'As a small thank-you for being here early, your <strong>7-day free trial of Kallo Premium</strong> is already active on your account, along with a lucky number just for you.',
+      'Thank you so much for believing in us and being among the first to try Kallo.',
+      'As a little thank-you, we’ve already activated a <strong>7-day free trial of Kallo Premium</strong> on your account. We’ve also picked a lucky number just for you!',
     ],
     label: 'Your lucky number',
     draw: [
-      'Each week, we share a winning number on Kallo’s Instagram, Facebook, and Threads.',
-      `If your number comes up, simply comment <strong>${number}</strong> on the post and send us a screenshot via DM to claim <strong>30 free days of Kallo Premium</strong>.`,
+      'Every week, we’ll announce 5 winning numbers on Kallo’s Threads account.',
+      `Find our giveaway post on Facebook, Instagram or Threads and comment with your lucky number <strong>${number}</strong>.`,
+      'Check our next post for the winning numbers. If yours is on the list, send Kallo a direct message with a screenshot of this email and the email address you used to sign up. You’ll get <strong>30 more days of Kallo Premium</strong> for free!',
       'While you wait for the draw, there are plenty more gifts waiting for you through the missions inside the app 🎁 We hope you enjoy exploring Kallo!',
     ],
     cta: 'Log your first meal',
-    closing: 'Thank you again for trusting us early on. We hope Kallo will be the companion that helps you reach your goals. Let’s do this together!&nbsp;💪',
+    closing: 'Thanks again for being here from the very beginning. We hope Kallo helps you reach your goals. Let’s do this together!&nbsp;💪',
     signature: 'Warmly,<br>The Kallo team',
     reminder: 'Each account has one lucky number. Save this email for future draws.',
   };
@@ -59,14 +61,14 @@ export function activationPreview(
   if (!Number.isInteger(luckyNumber) || luckyNumber < 1 || luckyNumber > 999) throw new Error('Expected a lucky number from 1 to 999.');
   const number = String(luckyNumber);
   const name = cleanName(displayName);
-  const c = copy(locale, name, number);
+  const c = copy(locale, number);
   const body = `${paragraph(escapeHtml(greeting(locale, name)))}
 ${c.intro.map(paragraph).join('')}
 <p style="margin:28px 0 16px;text-align:center">${c.label}<br>
 <span class="number" style="display:inline-block;margin-top:4px;${NUMBER_STYLE};font-size:56px;line-height:60px;font-weight:400;color:inherit">${number}</span></p>
 <p style="margin:0 0 24px;text-align:center;font-size:14px;line-height:22px">${c.reminder}</p>
 ${c.draw.map(paragraph).join('')}
-${primaryButton(c.cta, `${SITE_URL}/${locale}/logging`, mode)}
+${primaryButton(c.cta, appLink(locale, 'logging'), mode)}
 ${paragraph(c.closing)}<p style="margin:0">${c.signature}</p>`;
   const html = messageFrame({ locale, body, mode, logoPosition, ink: `cid:${ink.content_id}`, white: `cid:${white.content_id}` });
   const attachments = [ink, white].filter(a => html.includes(`src="cid:${a.content_id}"`));
