@@ -166,7 +166,45 @@ test('starter campaigns include one localized support line in HTML and plain tex
 test('the weekly draw uses lining figures in both languages', () => {
   const draw = TEMPLATES.find(t => t.id === 'lucky-number')!;
   for (const locale of ['en', 'vi'] as const) {
-    const html = draw.content[locale].html.replaceAll('[42]', '89');
-    assert.match(html, /font-family:Lora,Baskerville,[^>]*font-variant-numeric:lining-nums tabular-nums[^>]*>89<\/p>/);
+    const html = draw.content[locale].html.replace(/\[[1-5]\]/g, '89');
+    assert.match(html, /font-family:Lora,Baskerville,[^>]*font-variant-numeric:lining-nums tabular-nums[^>]*>89 89 89 89 89<\/p>/);
+  }
+});
+
+test('button snippets open the matching localized app page, and only the store button goes to Apple', async () => {
+  const { buttonSnippet } = await import('../snippets');
+  const routes: Record<string, string> = { 'first-meal': 'logging', 'log-meal': 'logging', circle: 'circle', invite: 'circle', open: 'dashboard', activate: 'dashboard' };
+  const labels: Record<string, Record<'en' | 'vi', string>> = {
+    'first-meal': { en: 'Log your first meal', vi: 'Ghi lại bữa ăn đầu tiên' },
+    'log-meal': { en: 'Log a meal now', vi: 'Ghi bữa ăn ngay' },
+    circle: { en: 'Open your Circle', vi: 'Mở Vòng kết nối' },
+    invite: { en: 'Send invites now', vi: 'Gửi lời mời ngay' },
+    open: { en: 'Open Kallo', vi: 'Mở Kallo' },
+  };
+  for (const locale of ['en', 'vi'] as const) {
+    for (const [id, route] of Object.entries(routes)) {
+      const html = buttonSnippet(id, locale);
+      assert.ok(html.includes(`href="https://kallo.fit/${locale}/${route}"`), `${id} ${locale}`);
+      if (labels[id]) assert.ok(html.includes(`>${labels[id][locale]}</a>`), `${id} ${locale} label`);
+    }
+    assert.ok(buttonSnippet('app-store', locale).includes('href="https://apps.apple.com/app/id6775761392"'));
+  }
+  for (const t of TEMPLATES) {
+    for (const locale of ['en', 'vi'] as const) {
+      assert.doesNotMatch(t.content[locale].html, /apps\.apple\.com|play\.google/, `${t.id} ${locale}`);
+    }
+  }
+});
+
+test('waitlist launch instructions describe the web option alongside the iPhone download', () => {
+  const { content } = TEMPLATES.find(t => t.id === 'waitlist-out')!;
+  for (const locale of ['en', 'vi'] as const) {
+    const { html } = content[locale];
+    const out = renderEmail(content, { email: 'mai@example.com', name: null, locale }, url, '');
+    assert.match(out.text, locale === 'en' ? /30 free days.*[\s\S]*5 winning numbers/ : /30 ngày[\s\S]*5 con số/);
+    assert.match(out.html, /class="cta" style="background-color:#141413;border-radius:12px"/);
+    assert.doesNotMatch(out.text, /\[|\{\{/);
+    assert.match(html, locale === 'en' ? /browser.*iPhone/ : /trình duyệt.*iPhone/);
+    assert.ok(html.includes(`href="https://kallo.fit/${locale}/dashboard"`));
   }
 });
