@@ -91,6 +91,7 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 
 /** The plain-text part. A missing text/plain part is a strong spam signal. */
 export function htmlToText(html: string): string {
+  const counters: (number | null)[] = [];
   return html
     .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -101,12 +102,23 @@ export function htmlToText(html: string): string {
     })
     .replace(/<img\b[^>]*alt=["']([^"']*)["'][^>]*>/gi, '$1')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<ol\b[^>]*>([\s\S]*?)<\/ol>/gi, (_, items: string) => {
-      let index = 0;
-      return items.replace(/<li\b[^>]*>/gi, () => `\n${++index}. `) + '\n\n';
+    .replace(/<(\/?)(ol|ul|li)\b[^>]*>/gi, (_, closing: string, tag: string) => {
+      const kind = tag.toLowerCase();
+      if (kind === 'li') {
+        if (closing) return '';
+        const index = counters.at(-1);
+        if (index == null) return '\n- ';
+        counters[counters.length - 1] = index + 1;
+        return `\n${index + 1}. `;
+      }
+      if (!closing) {
+        counters.push(kind === 'ol' ? 0 : null);
+        return '';
+      }
+      counters.pop();
+      return counters.length ? '\n' : '\n\n';
     })
-    .replace(/<li\b[^>]*>/gi, '\n- ')
-    .replace(/<\/(p|h[1-6]|div|tr|table|ul|ol|blockquote)>/gi, '\n\n')
+    .replace(/<\/(p|h[1-6]|div|tr|table|blockquote)>/gi, '\n\n')
     .replace(/<hr\b[^>]*>/gi, '\n———\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&(#\d+|#x[\da-f]+|[a-z\d]+);/gi, (whole, name: string) => {
