@@ -1,5 +1,5 @@
 export const SITE_URL = 'https://kallo.fit';
-/** A page in the app, in the reader's language. The iOS app claims /logging; elsewhere a signed-out reader signs in on the web and lands back here. */
+/** A page in the app, in the reader's language. Supported installs handle the HTTPS link directly. Other readers continue on the web. */
 export const appLink = (locale: Locale, route: 'logging' | 'circle' | 'dashboard') => `${SITE_URL}/${locale}/${route}`;
 export const SUPPORT_EMAIL = 'support@kallo.fit';
 // Served from this dashboard's public/ folder (static files skip the login

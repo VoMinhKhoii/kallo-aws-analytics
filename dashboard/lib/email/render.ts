@@ -101,6 +101,10 @@ export function htmlToText(html: string): string {
     })
     .replace(/<img\b[^>]*alt=["']([^"']*)["'][^>]*>/gi, '$1')
     .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<ol\b[^>]*>([\s\S]*?)<\/ol>/gi, (_, items: string) => {
+      let index = 0;
+      return items.replace(/<li\b[^>]*>/gi, () => `\n${++index}. `) + '\n\n';
+    })
     .replace(/<li\b[^>]*>/gi, '\n- ')
     .replace(/<\/(p|h[1-6]|div|tr|table|ul|ol|blockquote)>/gi, '\n\n')
     .replace(/<hr\b[^>]*>/gi, '\n———\n')
