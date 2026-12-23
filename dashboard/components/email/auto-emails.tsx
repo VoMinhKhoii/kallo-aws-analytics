@@ -93,7 +93,7 @@ function AutoEmailEditor({ name, providers, testAddress, onBack, mayLeave }: { n
   const saved = one?.override ?? null;
   const dirty = Boolean(one && content && !same(content, saved ?? one.defaults));
   const anyDirty = Boolean(template && LOCALES.some(l => { const x = template.locales[l]; const w = work[l]; return x && w && !same(w, x.override ?? x.defaults); }));
-  const problem = template && one && content ? overrideProblem(content, one.variables, one.defaults) : null;
+  const problem = one && content ? overrideProblem(content, one.variables, one.defaults) : null;
   const values = useMemo(() => sampleValues(one?.variables ?? [], lang), [one, lang]);
   const shown = view === 'default' ? one?.defaults : content;
   const out = useDeferredValue(useMemo(() => shown ? filled(shown, values) : null, [shown, values]));

@@ -80,9 +80,8 @@ export async function getAutoTemplate(db: AppDb, key: string): Promise<AutoTempl
 }
 
 async function locale(db: AppDb, key: string, lang: Locale) {
-  const template = await getAutoTemplate(db, key);
-  const one = template?.locales[lang];
-  if (!template || !one) throw new EmailError('That email no longer exists in Kallo.');
+  const one = (await getAutoTemplate(db, key))?.locales[lang];
+  if (!one) throw new EmailError('That email no longer exists in Kallo.');
   return one;
 }
 
