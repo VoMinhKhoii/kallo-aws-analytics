@@ -32,6 +32,11 @@ Credentials are Worker secrets and never included in the browser bundle.
   call, priced from the provider's token counts; models Kallo cannot price stay
   unpriced and are counted. Percentiles are computed over raw calls per window,
   never averaged from daily values.
+- `/ai?tab=safety`: how Kallo's check on typed meals performs (Kallo ADR 0043): refusals
+  by reason, p50, p95 and p99 latency, how often the backup model answered, cost, the refused texts and the
+  let-in meals that scored closest to a refusal. Founder only, because it shows what people
+  typed. It reads the `input_screen` calls and the final event of each request from the
+  `TRACES` D1 database (`lib/safety-check/report.ts`), so it needs that binding.
 - `/system`: Google Monitoring queried directly using the existing read-only reader.
   Direct mode shows HTTP percentiles across all traffic. The optional AWS collector's
   AI/non-AI HTTP split is available only in AWS mode; direct mode does not invent it.

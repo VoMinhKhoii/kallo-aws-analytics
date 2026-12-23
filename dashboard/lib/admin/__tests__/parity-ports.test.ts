@@ -22,6 +22,8 @@ test('pipeline health: replays and non-meal input are left out; percentiles come
       ('00000000-0000-4000-8000-000000000001', now() - interval '1 hour', 'success', NULL, NULL, NULL),
       ('00000000-0000-4000-8000-000000000002', now() - interval '2 hours', 'error', 'Call 1 timed out', 'timeout', NULL),
       ('00000000-0000-4000-8000-000000000003', now() - interval '3 hours', 'error', 'not food', 'non_food_input', NULL),
+      ('00000000-0000-4000-8000-000000000007', now() - interval '5 hours', 'error', 'input_screen_attack', 'input_screen_attack', NULL),
+      ('00000000-0000-4000-8000-000000000008', now() - interval '6 hours', 'error', 'input_screen_unchecked', 'input_screen_unchecked', NULL),
       ('00000000-0000-4000-8000-000000000004', now() - interval '3 days', 'success', NULL, NULL, NULL),
       ('00000000-0000-4000-8000-000000000005', now() - interval '4 days', 'error', 'older timeout', 'timeout', NULL),
       ('00000000-0000-4000-8000-000000000006', now() - interval '1 hour', 'error', 'replayed', 'timeout', '00000000-0000-4000-8000-000000000002');
@@ -31,13 +33,13 @@ test('pipeline health: replays and non-meal input are left out; percentiles come
   try {
     const h = await loadPipelineHealth(db);
     assert.deepEqual(h.success, [
-      { window: '24h', succeeded: 1, failed: 1, rate: 0.5 },
-      { window: '7d', succeeded: 2, failed: 2, rate: 0.5 },
+      { window: '24h', succeeded: 1, failed: 2, rate: 1 / 3 },
+      { window: '7d', succeeded: 2, failed: 3, rate: 0.4 },
     ]);
     assert.equal(h.latency24h.runs, 2);
     assert.equal(h.latency24h.p50, 2000);
-    // Non-meal input is still listed as an error code, just not counted as a failure.
-    assert.deepEqual(h.topErrors.map(e => [e.code, e.count, e.sample]), [['timeout', 2, 'Call 1 timed out'], ['non_food_input', 1, 'not food']]);
+    // Refused input is still listed as an error code, just not counted as a failure. A check that could not run is one.
+    assert.deepEqual(h.topErrors.map(e => [e.code, e.count, e.sample]), [['timeout', 2, 'Call 1 timed out'], ['input_screen_attack', 1, 'input_screen_attack'], ['input_screen_unchecked', 1, 'input_screen_unchecked'], ['non_food_input', 1, 'not food']]);
   } finally { await close(); }
 });
 

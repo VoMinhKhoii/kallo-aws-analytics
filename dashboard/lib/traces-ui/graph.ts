@@ -21,7 +21,7 @@ export function classifyCall(c:TraceCall, trace:TraceGraphDetail):TraceCall['rol
   const base=Date.parse(trace.createdAt), start=callStart(c,base);
   if(c.afterResponse || (trace.durationMs!==null && start>=trace.durationMs))return 'afterResponse';
   const inside=(name:string)=>{const s=trace.stages.find(s=>s.name===name);return s&&s.durationMs!==null&&start>=time(s.startedAt,base)&&start<time(s.startedAt,base)+s.durationMs;};
-  if(trace.pipelineVersion==='single')return c.role;
+  if(trace.pipelineVersion==='single'||c.role==='screen')return c.role;
   if(c.role==='rescue_call1'||c.role==='rescue_call2')return c.role;
   if(c.roleEvidence==='response')return c.role;
   if(trace.source!=='postgres' && c.role!=='unknown')return c.role;
@@ -85,6 +85,8 @@ export function buildGraph(trace:TraceGraphDetail) {
   const tokens=(calls:TraceCall[])=>{const sum=(key:'inputTokens'|'cachedTokens'|'outputTokens')=>calls.every(c=>c[key]!==null)?calls.reduce((n,c)=>n+(c[key]??0),0):null;return tokenText({inputTokens:sum('inputTokens'),cachedTokens:sum('cachedTokens'),outputTokens:sum('outputTokens')});};
   const child=(s:Step,parent:string)=>{add(s);edge(parent,s.id,{sourceHandle:'bottom',targetHandle:'top'});};
   byRole('call1').forEach((c,i)=>child({...make(`decomposition.call-${i+1}`,'attempt',single?modelLabel(c.model):`Call 1${i>0 ? " · re-ask" : ""} · ${modelLabel(c.model)}`,xs[1],132+i*96,[c]),count:tokens([c])},'decomposition'));
+  const screens=byRole('screen');
+  if(screens.length)child({...make('safety-check','attempt',`Safety check · ${modelLabel(screens.at(-1)!.model)}`,xs[0],132,screens),status:screens.at(-1)!.error?'error':'success',error:screens.at(-1)!.error,count:tokens(screens)},'decomposition');
   if(identities.length)child({...make('nutrition.identity','attempt',`${identities.every(c=>c.model===identities[0].model)?modelLabel(identities[0].model):'Checks'} ×${identities.length}`,xs[3],132,identities),count:tokens(identities)},'nutrition');
   if(selectors.length){child({...make('matching.selector','selector',`Selector ×${selectors.length}`,xs[2],132,selectors),count:tokens(selectors)},'matching');}
   if(chunks.length>3){const calls=chunks.flat();child({...make('nutrition.chunks','chunk',`Call 2 ×${chunks.length}`,xs[3],132,calls),count:tokens(calls)},'nutrition');}

@@ -9,6 +9,7 @@ export function responseCallRole(response: unknown): CallRole | null {
 }
 export function inferCallRole(call: {role?: unknown; stage?: unknown; response?: unknown; inputTokens?: number|null; outputTokens?: number|null; legacyTokenShape?: boolean}): CallRole {
   const roles: CallRole[] = ['call1','selector','call2_chunk','rescue_call1','rescue_selector','rescue_call2'];
+  if (call.stage === 'input_screen') return 'screen';
   const inSelection = call.stage === 'matching' || call.stage === 'nutrition';
   const responseRole = responseCallRole(call.response);
   if (String(call.role).startsWith('rescue') && roles.includes(call.role as CallRole) && !call.legacyTokenShape) return call.role as CallRole;

@@ -16,7 +16,7 @@ export interface TraceItem {
   name: string; grams: number | null; kcal: Nutrient; protein: Nutrient; carbs: Nutrient; fat: Nutrient;
   source: string | null; matched: boolean | null;
 }
-export type CallRole = 'call1' | 'identity' | 'selector' | 'call2_chunk' | 'rescue_call1' | 'rescue_selector' | 'rescue_call2' | 'unknown';
+export type CallRole = 'screen' | 'call1' | 'identity' | 'selector' | 'call2_chunk' | 'rescue_call1' | 'rescue_selector' | 'rescue_call2' | 'unknown';
 export interface TraceCall {
   dishName?: string; rescueGroup?: string;
   roleEvidence?: 'response'; role: CallRole; createdAt?: string; stageLogId?: string | null; workKind?: string | null; hasPrompt?: boolean; hasResponse?: boolean; afterResponse?: boolean; promptIsTemplate?: boolean;

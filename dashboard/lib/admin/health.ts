@@ -1,6 +1,7 @@
 import 'server-only';
 import { sql } from 'drizzle-orm';
 import type { AppDb } from './db/client';
+import { notRefused } from './refusals';
 
 // The meal pipeline's health, as Kallo's in-app /admin/health showed it, with
 // the dashboard's own rules: replays are left out, and rejected non-meal input
@@ -14,7 +15,7 @@ export interface PipelineHealth {
 }
 
 const notReplay = sql`to_jsonb(r)->>'replay_of_request_id' IS NULL`;
-const notNonFood = sql`to_jsonb(r)->>'error_code' IS DISTINCT FROM 'non_food_input'`;
+const notNonFood = notRefused(sql`to_jsonb(r)->>'error_code'`);
 
 export async function loadPipelineHealth(db: AppDb): Promise<PipelineHealth> {
   const [success, latency, errors] = await Promise.all([

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TraceGraphDetail } from '../../traces/types';
+import { inferCallRole } from '../../traces/call-role';
 import { adjacentStep,buildGraph,gapWindow,timeOrder,classifyCall } from '../graph';
 const at=(ms:number)=>new Date(Date.UTC(2026,0,1)+ms).toISOString();
 function fixture():TraceGraphDetail {return {id:'00000000-0000-4000-8000-000000000001',source:'postgres',createdAt:at(0),status:'error',errorCode:'synthetic_failure',error:'Synthetic failure',durationMs:10000,rawInput:'Synthetic meal',mealName:'Synthetic meal',profile:null,summary:{kcal:null,protein:null,carbs:null,fat:null,items:[]},stages:[{key:'stage-1',name:'decomposition',index:0,startedAt:at(1000),durationMs:1000,status:'success',error:null,stats:{},inputBytes:30,outputBytes:100,calls:['call-a']},{key:'stage-3',name:'nutrition',index:2,startedAt:at(6000),durationMs:2000,status:'success',error:null,stats:{},inputBytes:100,outputBytes:200,calls:['call-b','call-c']}],calls:[],gaps:[],completeness:{stagesExpected:4,stagesFound:2,callsLogged:0,callsBilled:0,truncated:false}};}
@@ -70,4 +71,12 @@ test('timeline ends at the latest real span and treats Response as an instant',a
   assert.equal(timelineEnd(graph.nodes,10000),12500);
   f.calls=[];f.stages[1].durationMs=7000;
   assert.equal(timelineEnd(buildGraph(f).nodes,10000),13000);
+});
+
+test('the safety check is one named node beside the first call, whichever model answered',()=>{
+  const f=fixture();f.calls=[call('a',1000),call('s1',900,'screen',{model:'gemini-decision-2',error:'timeout'}),call('s2',2900,'screen',{model:'claude-haiku-5-5'})];
+  const g=buildGraph(f),node=g.nodes.find(n=>n.id==='safety-check');
+  assert.equal(node?.name,'Safety check · Haiku 5.5');assert.deepEqual(node?.calls,['s1','s2']);assert.equal(node?.status,'success');
+  assert.ok(!g.nodes.some(n=>n.id==='unattributed'));
+  assert.equal(inferCallRole({stage:'input_screen',outputTokens:20,inputTokens:900}),'screen');
 });
