@@ -74,7 +74,7 @@ test('overrides save as drafts or live, refuse a missing required placeholder, t
     { key: 'launch_prize', description: 'Prize email', locales: { en: { overrideEnabled: false, hasOverride: false } } },
   ]);
   const t = (await getAutoTemplate(db, 'auth_otp_signin'))!;
-  assert.deepEqual(t.variables, [{ name: 'code', required: true, description: 'The 6-digit sign-in code' }]);
+  assert.deepEqual(t.locales.en!.variables, [{ name: 'code', required: true, description: 'The 6-digit sign-in code' }]);
   assert.equal(t.locales.vi!.defaults.subject, 'Mã Kallo');
 
   await assert.rejects(saveOverride(db, 'auth_otp_signin', 'en', { subject: 'Code', html: '<p>Hi</p>', text: 'Code {{code}}' }, false, 'founder@example.test'), /\{\{code\}\} is required in the HTML/);
@@ -109,6 +109,26 @@ test('a test send fills sample values and is marked [Test]', async () => {
   const results = await sendAutoTest('cloudflare', t.locales.en!.defaults, t, 'en', ['founder@example.test'], 'https://admin.example', fetcher);
   assert.deepEqual(results, [{ to: 'founder@example.test', ok: true }]);
   assert.deepEqual([sent[0].subject, sent[0].html, sent[0].text, sent[0].to], ['[Test] Your Kallo code', '<p>483920</p>', 'Code: 483920', ['founder@example.test']]);
+});
+
+test('Vietnamese tests use the selected language’s offer and greeting', async () => {
+  const { db, pg } = await fixture();
+  await pg.exec(`
+    INSERT INTO public.email_templates (key, locale, description, variables, default_subject, default_html, default_text) VALUES
+      ('launch_welcome', 'en', 'Welcome', '[{"name":"greeting"},{"name":"offer_benefit","example":"7-day trial"}]', 'Welcome', '<p>{{greeting}} {{offer_benefit}}</p>', '{{greeting}} {{offer_benefit}}'),
+      ('launch_welcome', 'vi', 'Chào mừng', '[{"name":"greeting"},{"name":"offer_benefit","example":"7 ngày dùng thử"}]', 'Chào mừng', '<p>{{greeting}} {{offer_benefit}}</p>', '{{greeting}} {{offer_benefit}}');
+  `);
+  const template = (await getAutoTemplate(db, 'launch_welcome'))!;
+  process.env.CLOUDFLARE_EMAIL_API_TOKEN = 'cf_test';
+  const sent: string[] = [];
+  const fetcher = (async (_: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)).text);
+    return Response.json({ success: true, result: { message_id: 'm1' } });
+  }) as unknown as typeof fetch;
+  for (const lang of ['vi', 'en'] as const) {
+    await sendAutoTest('cloudflare', template.locales[lang]!.defaults, template, lang, ['founder@example.test'], 'https://admin.example', fetcher);
+  }
+  assert.deepEqual(sent, ['Chào Mai, 7 ngày dùng thử', 'Hi Mai, 7-day trial']);
 });
 
 test('without the table the list says Kallo has not created it, and a write says the same', async () => {

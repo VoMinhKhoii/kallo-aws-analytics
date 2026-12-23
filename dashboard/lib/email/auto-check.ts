@@ -5,6 +5,7 @@ export interface AutoVariable { name: string; required: boolean; description: st
 export interface AutoContent { subject: string; html: string; text: string }
 export interface AutoLocale {
   locale: Locale;
+  variables: AutoVariable[];
   defaults: AutoContent;
   defaultsSyncedAt: string;
   overrideEnabled: boolean;
@@ -12,7 +13,7 @@ export interface AutoLocale {
   overrideUpdatedAt: string | null;
   overrideUpdatedByEmail: string | null;
 }
-export interface AutoTemplate { key: string; description: string; variables: AutoVariable[]; locales: Partial<Record<Locale, AutoLocale>> }
+export interface AutoTemplate { key: string; description: string; locales: Partial<Record<Locale, AutoLocale>> }
 export interface AutoSummary { key: string; description: string; locales: Partial<Record<Locale, { overrideEnabled: boolean; hasOverride: boolean }>> }
 
 export const AUTO_GROUPS: { title: string; keys: string[] }[] = [

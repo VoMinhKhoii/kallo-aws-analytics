@@ -93,10 +93,10 @@ function AutoEmailEditor({ name, providers, testAddress, onBack, mayLeave }: { n
   const saved = one?.override ?? null;
   const dirty = Boolean(one && content && !same(content, saved ?? one.defaults));
   const anyDirty = Boolean(template && LOCALES.some(l => { const x = template.locales[l]; const w = work[l]; return x && w && !same(w, x.override ?? x.defaults); }));
-  const problem = template && one && content ? overrideProblem(content, template.variables, one.defaults) : null;
-  const values = useMemo(() => sampleValues(template?.variables ?? [], lang), [template, lang]);
-  const shown = useDeferredValue(view === 'default' ? one?.defaults : content);
-  const out = useMemo(() => shown ? filled(shown, values) : null, [shown, values]);
+  const problem = template && one && content ? overrideProblem(content, one.variables, one.defaults) : null;
+  const values = useMemo(() => sampleValues(one?.variables ?? [], lang), [one, lang]);
+  const shown = view === 'default' ? one?.defaults : content;
+  const out = useDeferredValue(useMemo(() => shown ? filled(shown, values) : null, [shown, values]));
   const info = providers.find(p => p.id === provider)!;
 
   useEffect(() => {
@@ -145,10 +145,10 @@ function AutoEmailEditor({ name, providers, testAddress, onBack, mayLeave }: { n
       <h2 className="font-mono text-sm">{template.key}</h2>
     </div>
     <p className="max-w-3xl text-sm text-muted-foreground">{template.description}</p>
-    {template.variables.length > 0 && <div className="grid gap-2 text-xs">
+    {one && one.variables.length > 0 && <div className="grid gap-2 text-xs">
       <p className="text-[var(--console-faint)]">Placeholders. Click one to add it to the HTML at the cursor. The preview and tests fill them with sample values.</p>
-      <ul className="flex flex-wrap gap-2">{template.variables.map(v => <li key={v.name}><button type="button" className={secondary} title={v.description} onClick={() => editor.current?.insert(`{{${v.name}}}`)}>{`{{${v.name}}}`}{v.required && <span className="text-[var(--console-amber)]">required</span>}</button></li>)}</ul>
-      <ul className="grid gap-1 text-muted-foreground">{template.variables.map(v => <li key={v.name}><span className="font-mono text-foreground">{v.name}</span>: {v.description || 'No description'} · sample “{values[v.name]}”</li>)}</ul>
+      <ul className="flex flex-wrap gap-2">{one.variables.map(v => <li key={v.name}><button type="button" className={secondary} title={v.description} onClick={() => editor.current?.insert(`{{${v.name}}}`)}>{`{{${v.name}}}`}{v.required && <span className="text-[var(--console-amber)]">required</span>}</button></li>)}</ul>
+      <ul className="grid gap-1 text-muted-foreground">{one.variables.map(v => <li key={v.name}><span className="font-mono text-foreground">{v.name}</span>: {v.description || 'No description'} · sample “{values[v.name]}”</li>)}</ul>
     </div>}
 
     <section className="grid gap-4">
