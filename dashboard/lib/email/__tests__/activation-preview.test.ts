@@ -39,10 +39,13 @@ for (const locale of ['vi', 'en'] as const) {
     assert.doesNotMatch(numberBlock, /background|border/);
     assert.match(html, /class="cta" style="background-color:#141413;border-radius:12px"/);
     assert.match(text, locale === 'vi' ? /5 con số trúng thưởng/ : /5 winning numbers/);
+    assert.match(card, /<ol [^>]*><li [^>]*>[^<]+<\/li><li [^>]*>[^<]+<\/li><\/ol>/);
+    assert.match(text, locale === 'vi' ? /1\. Tìm bài đăng quay số[^\n]+\n2\. Xem kết quả/ : /1\. Find our giveaway post[^\n]+\n2\. Check our next post/);
+    assert.match(card, locale === 'vi' ? /<strong>7 ngày dùng thử Kallo Premium miễn phí<\/strong>/ : /<strong>7-day free trial of Kallo Premium<\/strong>/);
     const loggingUrl = `https://kallo.fit/${locale}/logging`;
     assert.ok(html.includes(`href="${loggingUrl}"`));
     for (const part of [text, html]) {
-      assert.equal(part.split('537').length, 3);
+      assert.equal(part.split('537').length, 2);
       assert.doesNotMatch(part, /#537|without the guesswork|không còn phải đoán/i);
       assert.doesNotMatch(part, /apps\.apple\.com/);
       assert.ok(part.includes(loggingUrl));
@@ -82,7 +85,7 @@ test('Aurora and Dark change only dark-mode styles and keep the light version in
       assert.equal(version.html.split('</head>')[1], flat.html.split('</head>')[1]);
       assert.equal(version.text, flat.text);
       const [body, footer] = version.html.split('<td class="note"');
-      assert.match(body, locale === 'vi' ? /Mỗi tài khoản chỉ có một số/ : /Each account has one lucky number/);
+      assert.doesNotMatch(body, /Mỗi tài khoản chỉ có một số|Each account has one lucky number|Keep this email|lưu email này/i);
       assert.doesNotMatch(footer, /lucky number|số may mắn|giveaway/i);
       assert.match(footer, /href="mailto:support@kallo\.fit"[^>]*>support@kallo\.fit<\/a>/);
       assert.match(version.text, locale === 'vi' ? /vui lòng liên hệ support@kallo\.fit/ : /For support or feedback, email support@kallo\.fit/);

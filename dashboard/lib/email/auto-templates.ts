@@ -67,6 +67,7 @@ export async function getAutoTemplate(db: AppDb, key: string): Promise<AutoTempl
     const hasOverride = r.override_subject !== null || r.override_html !== null || r.override_text !== null;
     locales[r.locale] = {
       locale: r.locale,
+      variables: parseVariables(r.variables),
       defaults: { subject: r.default_subject, html: r.default_html, text: r.default_text },
       defaultsSyncedAt: iso(r.defaults_synced_at)!,
       overrideEnabled: r.override_enabled,
@@ -75,25 +76,24 @@ export async function getAutoTemplate(db: AppDb, key: string): Promise<AutoTempl
       overrideUpdatedByEmail: r.override_updated_by_email,
     } satisfies AutoLocale;
   }
-  return { key: en.key, description: en.description, variables: parseVariables(en.variables), locales };
+  return { key: en.key, description: en.description, locales };
 }
 
 async function locale(db: AppDb, key: string, lang: Locale) {
-  const template = await getAutoTemplate(db, key);
-  const one = template?.locales[lang];
-  if (!template || !one) throw new EmailError('That email no longer exists in Kallo.');
-  return { template, one };
+  const one = (await getAutoTemplate(db, key))?.locales[lang];
+  if (!one) throw new EmailError('That email no longer exists in Kallo.');
+  return one;
 }
 
-function check(content: AutoContent, template: AutoTemplate, one: AutoLocale) {
-  const problem = overrideProblem(content, template.variables, one.defaults);
+function check(content: AutoContent, one: AutoLocale) {
+  const problem = overrideProblem(content, one.variables, one.defaults);
   if (problem) throw new EmailError(problem);
 }
 
 /** Saves the founder's version. `enabled` false keeps it as a draft Kallo does not send. */
 export async function saveOverride(db: AppDb, key: string, lang: Locale, content: AutoContent, enabled: boolean, byEmail: string): Promise<void> {
-  const { template, one } = await locale(db, key, lang);
-  check(content, template, one);
+  const one = await locale(db, key, lang);
+  check(content, one);
   await db.execute(sql`
     UPDATE public.email_templates
     SET override_subject = ${content.subject}, override_html = ${content.html}, override_text = ${content.text},
@@ -104,10 +104,10 @@ export async function saveOverride(db: AppDb, key: string, lang: Locale, content
 
 /** Turns a saved version on or off. Turning on checks it again, since Kallo's variables can change. */
 export async function setOverrideEnabled(db: AppDb, key: string, lang: Locale, enabled: boolean, byEmail: string): Promise<void> {
-  const { template, one } = await locale(db, key, lang);
+  const one = await locale(db, key, lang);
   if (enabled) {
     if (!one.override) throw new EmailError('There is no saved version to turn on. Save one first.');
-    check(one.override, template, one);
+    check(one.override, one);
   }
   await db.execute(sql`
     UPDATE public.email_templates SET override_enabled = ${enabled}, override_updated_at = now(), override_updated_by_email = ${byEmail}
@@ -129,7 +129,9 @@ export async function resetOverride(db: AppDb, key: string, lang: Locale, byEmai
 /** A test of what is on screen, filled with sample values and marked [Test]. Never logged. */
 export async function sendAutoTest(provider: ProviderId, content: AutoContent, template: AutoTemplate, lang: Locale, to: string[], origin: string, fetcher?: typeof fetch): Promise<{ to: string; ok: boolean; error?: string }[]> {
   if (!content.subject.trim() || !content.html.trim()) throw new EmailError('Add a subject and the HTML version before sending a test.');
-  const out = filled(content, sampleValues(template.variables, lang));
+  const one = template.locales[lang];
+  if (!one) throw new EmailError('That email no longer exists in this language.');
+  const out = filled(content, sampleValues(one.variables, lang));
   const url = `${origin}/api/email/unsubscribe?test=1`;
   const results = await sendAll(provider, to.map(email => ({ to: email, subject: `[Test] ${out.subject}`, html: out.html, text: out.text || htmlToText(out.html), unsubscribeUrl: url })), fetcher);
   return results.map((r, i) => ({ to: to[i], ok: r.status === 'sent', ...(r.status === 'sent' ? {} : { error: r.error }) }));

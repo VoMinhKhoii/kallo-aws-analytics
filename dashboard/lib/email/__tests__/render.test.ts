@@ -80,6 +80,15 @@ test('the plain-text part keeps links, lists and paragraphs readable', () => {
   assert.equal(text, 'Title\n\nRead the post (https://kallo.fit/x) & more here.\n\n- One\n- Two\n\nhttps://kallo.fit');
 });
 
+test('campaign text keeps nested bullets and numbering independent of the parent list', () => {
+  const html = '<ol><li>First<ul><li>Note</li></ul></li><li>Second<ol><li>Inner</li><li>Next</li></ol></li><li>Third</li></ol><ol><li>Restart</li></ol>';
+  const out = renderEmail(content({ html }), { email: 'a@b.test', name: null, locale: 'en' }, url, '');
+  assert.deepEqual(out.text.split('\n').filter(Boolean).slice(0, 7), [
+    '1. First', '- Note', '2. Second', '1. Inner', '2. Next', '3. Third', '1. Restart',
+  ]);
+  assert.ok(out.html.includes(html));
+});
+
 test('starter templates render with no unknown tags in both languages', () => {
   for (const t of TEMPLATES) {
     assert.deepEqual(unknownTags(t.content), [], t.id);
