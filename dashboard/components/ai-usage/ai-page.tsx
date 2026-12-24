@@ -10,13 +10,13 @@ import { AI_TABS } from './ai-frame';
 export default function AiPage() {
   const [window, setWindow, ready] = useUrlState<Window>("w", "30d", WINDOWS);
   const [tab] = useUrlState("tab", "usage", AI_TABS.map((t) => t.value));
-  const { role } = useSessionRole();
+  const auth = useSessionRole();
   const win = (window === "24h" ? 1 : Number(window.slice(0,-1))) as WindowDays;
   const setWin = (value: WindowDays) => setWindow(value === 1 ? "24h" : `${value}d`);
   // Remount per window so both bundles load the new range together; a kept
   // bundle would otherwise mix the old range's rows into the new window.
-  if (!ready) return <PageSkeleton title="AI" charts={6} cells={5} />;
-  if (tab === "safety" && role !== "reviewer") return <SafetyCheck window={window} setWindow={setWindow} />;
+  if (!ready || auth.loading) return <PageSkeleton title="AI" charts={6} cells={5} />;
+  if (tab === "safety" && auth.role === "founder") return <SafetyCheck window={window} setWindow={setWindow} />;
   return <AiUsage key={win} win={win} setWin={setWin} />;
 }
 

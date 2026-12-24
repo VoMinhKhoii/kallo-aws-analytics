@@ -14,7 +14,7 @@ export function AiFrame({ window, onWindow, refreshing, onRefresh, children }: {
   return (
     <div className="grid gap-6">
       <PageHeader title="AI" window={window} onWindow={onWindow} refreshing={refreshing} onRefresh={onRefresh} />
-      {role === "reviewer" ? children : <UrlTabs value={tab} onChange={setTab} items={AI_TABS}>{children}</UrlTabs>}
+      {role === "founder" ? <UrlTabs value={tab} onChange={setTab} items={AI_TABS}>{children}</UrlTabs> : children}
     </div>
   );
 }
