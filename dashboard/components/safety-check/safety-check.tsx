@@ -28,10 +28,10 @@ const TABS: Record<Metric, { label: string; value: (v: number | null) => string;
 };
 
 /** Refusals count meals. Days before the first check are left out, and a reason that never came up draws no line. */
-function chartOf(metric: Metric, rows: SafetyBucket[]) {
+function chartOf(metric: Metric, rows: SafetyBucket[], hourly: boolean) {
   const { series, format } = TABS[metric];
   if (metric !== 'refusedRate') return { rows, series, format, dashed: P50 };
-  return { rows: rows.slice(rows.findIndex((r) => r.checks > 0)), series: series.filter((s) => rows.some((r) => Number(r[s.key as keyof SafetyBucket]) > 0)), integer: true, emptyMessage: 'No meals were refused in this window.' };
+  return { rows: hourly ? rows : rows.slice(rows.findIndex((r) => r.checks > 0)), series: series.filter((s) => rows.some((r) => Number(r[s.key as keyof SafetyBucket]) > 0)), integer: true, emptyMessage: 'No meals were refused in this window.' };
 }
 
 export function SafetyCheck({ window, setWindow }: { window: Window; setWindow: (window: string) => void }) {
@@ -54,7 +54,7 @@ export function SafetyCheck({ window, setWindow }: { window: Window; setWindow: 
         {data && data.current.checks === 0 && <p className="text-sm text-muted-foreground">No meals were checked in this window.</p>}
         {data && data.current.checks > 0 && <>
           <MetricTabs tabs={tabs} value={metric} onChange={setMetric}>
-            <div className="min-h-[343px]"><LazySeriesChart bare compact title={TABS[metric].label} hourly={window === '24h'} height={300} {...chartOf(metric, data.series)} /></div>
+            <div className="min-h-[343px]"><LazySeriesChart bare compact key={metric} title={TABS[metric].label} hourly={window === '24h'} height={300} {...chartOf(metric, data.series, window === '24h')} /></div>
           </MetricTabs>
           <SafetyTexts refused={data.refused} letIn={data.letIn} window={window} />
         </>}
