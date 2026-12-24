@@ -23,6 +23,7 @@ const KNOWN: Record<string, { label: string; slot?: number }> = {
   "gemini-3-flash-preview": { label: "Gemini 3 Flash Preview", slot: 5 },
   "gemini-2.5-flash": { label: "Gemini 2.5 Flash", slot: 6 },
   "gemini-2.5-flash-lite": { label: "Gemini 2.5 Flash-Lite", slot: 7 },
+  "gemini-decision-2": { label: "Gemini Decision 2" },
 };
 const SLOTS = 7;
 

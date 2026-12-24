@@ -25,6 +25,7 @@ test('overview uses durable reservations, complete UTC comparisons, honest error
       INSERT INTO pipeline_requests VALUES ('00000000-0000-4000-8000-000000000001','2026-10-16Z','error',NULL),('00000000-0000-4000-8000-000000000002','2026-10-16Z','error','00000000-0000-4000-8000-000000000001');
       -- Rejected non-meal input is the user's mistake, not a failed analysis: never counted.
       INSERT INTO pipeline_requests VALUES ('00000000-0000-4000-8000-000000000003','2026-10-16Z','error',NULL,'non_food_input');
+      INSERT INTO pipeline_requests VALUES ('00000000-0000-4000-8000-000000000004','2026-10-16Z','error',NULL,'input_screen_attack'),('00000000-0000-4000-8000-000000000005','2026-10-16Z','error',NULL,'input_screen_no_food');
       INSERT INTO user_feedback VALUES ('2026-10-10Z','open'),('2026-10-16Z','open'),('2026-10-10Z','resolved');
       INSERT INTO entitlement_grants VALUES ('00000000-0000-4000-8000-000000000001','active','promo','production','premium',now()-interval '1 day',now()+interval '2 days');`);
     for (const days of [7,30]) {

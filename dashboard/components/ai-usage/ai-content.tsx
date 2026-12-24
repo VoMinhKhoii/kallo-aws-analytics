@@ -8,7 +8,7 @@ const CostLatency = dynamic(() => import("@/components/ai-usage/cost-latency").t
 const AiTrend = dynamic(() => import("@/components/ai-usage/trends").then(m => m.AiTrend), {ssr: false, loading: () => <ChartSkeleton height={340} />});
 const ModelTable = dynamic(() => import("@/components/ai-usage/model-table").then(m => m.ModelTable), {ssr: false, loading: () => <ChartSkeleton height={160} />});
 import { MetricSection } from "@/components/shared/metric-section";
-import { PageHeader } from "@/components/shared/page-header";
+import { AiFrame } from "./ai-frame";
 import type { AiMealsDailyRow, AiMealsRow, AiModelUsageRow, AiUsageDailyRow } from "@/app/lib/types";
 import { dayRange, modelsOf, summarize, type UsageInput, type WindowDays } from "@/lib/ai-usage/aggregate";
 import { decimal, delta, int, ms, pct, shortDate, usd } from "@/lib/ai-usage/format";
@@ -65,8 +65,9 @@ export function AiUsage({ win, setWin }: { win: WindowDays; setWin: (win: Window
   const retry = () => { setAsOf(new Date().toISOString()); daily.refresh(); totals.refresh(); previous.refresh(); };
   useRefocus(retry);
 
-  if (daily.loading || totals.loading || previous.loading) return <PageSkeleton title="AI" charts={2} cells={5} />;
   const unit = win === 1 ? "24h" : `${win}d`;
+  const frame = (children: React.ReactNode) => <AiFrame window={unit} onWindow={(v) => setWin((v === "24h" ? 1 : Number.parseInt(v, 10)) as WindowDays)} refreshing={daily.refreshing || totals.refreshing || previous.refreshing} onRefresh={retry}>{children}</AiFrame>;
+  if (daily.loading || totals.loading || previous.loading) return frame(<PageSkeleton title="AI" header={false} charts={2} cells={5} />);
   const change = (kpi: Kpi, goodUp: boolean, points = false) => <Change change={delta(kpi.cur, kpi.prev, points)} goodUp={goodUp} vs={win === 1 ? "vs prior 24 h" : `vs prior ${unit}`} title={win === 1 ? "Rolling last 24 hours vs preceding 24 hours" : `Last ${unit} of complete days vs the ${unit} before`} />;
   const used = summary?.models.filter((m) => m.calls > 0) ?? [];
   const calls = used.reduce((n, m) => n + m.calls, 0);
@@ -80,10 +81,8 @@ export function AiUsage({ win, setWin }: { win: WindowDays; setWin: (win: Window
     { key: "latency", label: "Slowest p95", value: slowest ? ms(slowest.p95) : "—", title: slowest ? `${slowest.meta.label}, p95 over raw calls. The chart draws p95 solid and p99 dashed.` : undefined },
     { key: "fallbackRate", label: "Fallback rate", value: calls ? pct(used.reduce((n, m) => n + m.fallbacks, 0) / calls) : "—", title: "Calls that fell back to another model" },
   ] : [];
-  return (
+  return frame(
     <div className="flex flex-col gap-8">
-      <PageHeader title="AI usage" window={unit} onWindow={(v) => setWin((v === "24h" ? 1 : Number.parseInt(v, 10)) as WindowDays)} refreshing={daily.refreshing || totals.refreshing || previous.refreshing} onRefresh={retry} />
-
       {!input && error ? <MetricSection title="AI usage" error={error} retry={retry} /> : null}
       {input && summary ? <>
         {error ? <MetricSection title="Summary" error={error} retry={retry} /> : null}
@@ -99,6 +98,6 @@ export function AiUsage({ win, setWin }: { win: WindowDays; setWin: (win: Window
           {summary.hasTiming ? null : <span>No per-call latency recorded yet.</span>}
         </footer>}
       </> : null}
-    </div>
+    </div>,
   );
 }

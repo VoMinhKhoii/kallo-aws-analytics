@@ -351,7 +351,7 @@ async function run() {
     await check(`Shell ${name} navigation and highlight`, async () => {
       const link = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name, exact: true });
       await link.click(); await urlIs(path); await settle();
-      await visible(page.getByRole('heading', { level: 1, name: name === 'AI' ? 'AI usage' : name, exact: true }).first());
+      await visible(page.getByRole('heading', { level: 1, name, exact: true }).first());
       // Sidebar currently expresses selection through font/background classes.
       assert((await link.getAttribute('class'))?.includes('font-medium'), 'Active sidebar link is not highlighted');
       for (const [other] of pages.filter(([n]) => n !== name)) {
