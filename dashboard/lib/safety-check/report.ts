@@ -1,6 +1,6 @@
 import type { TraceDb } from '../traces/d1';
 import { hourRange, rangeWindow, type Window } from '../windows';
-import type { RefusalReason, SafetyBucket, SafetyReport, SafetySummary, SafetyText } from './types';
+import type { RefusalReason, SafetyReport, SafetyStats, SafetyText } from './types';
 
 // Kallo screens every typed meal beside the reader (Kallo ADR 0043) and traces
 // each screen call as an `llm` event with stage `input_screen`. The decision
@@ -18,8 +18,8 @@ const CHECKS = `WITH calls AS (
     FROM trace_events WHERE type='llm' AND parts=1 AND emitted_at >= ?1 AND emitted_at < ?2 AND json_extract(body,'$.stage')='input_screen'),
   grouped AS (SELECT request_id, min(emitted_at) AS at, sum(ms) AS ms, sum(usd) AS usd, max(model <> ?3) AS backup, max(ok) AS answered,
       max(CASE WHEN ok AND model = ?3 THEN response END) AS response FROM calls GROUP BY request_id)
-  SELECT g.request_id AS id, g.at, g.ms, g.usd, g.backup, g.answered, g.response, json_extract(f.body,'$.errorCode') AS code, json_extract(f.body,'$.status') AS status
-  FROM grouped g LEFT JOIN trace_events f ON f.request_id = g.request_id AND f.type = 'final' ORDER BY g.at`;
+  SELECT id, at, ms, usd, backup, answered, response, json_extract(final,'$.errorCode') AS code, json_extract(final,'$.status') AS status
+  FROM (SELECT g.request_id AS id, g.*, (SELECT f.body FROM trace_events f WHERE f.request_id = g.request_id AND f.type = 'final' AND f.parts = 1 ORDER BY f.seq DESC LIMIT 1) AS final FROM grouped g) ORDER BY at`;
 
 /** How sure the check was: the no-food answer for a text refused as not food, else the highest of the four attack answers, as Kallo's own verdict reads them. Null when the backup answered or Google blocked the text. */
 export function scoreOf(response: string | null, reason: RefusalReason | null): number | null {
@@ -50,22 +50,19 @@ export function percentile(values: number[], p: number): number | null {
 
 const rate = (n: number, of: number) => (of ? n / of : null);
 const count = (checks: Check[], test: (c: Check) => boolean) => checks.filter(test).length;
-const costPer1k = (checks: Check[]) => rate(checks.reduce((n, c) => n + c.usd, 0) * 1000, checks.length);
 
-function summarize(checks: Check[]): SafetySummary {
-  const refused = count(checks, (c) => c.reason !== null);
-  return { checks: checks.length, refused, refusedRate: rate(refused, checks.length), p95: percentile(checks.map((c) => c.ms), 0.95), backupRate: rate(count(checks, (c) => c.backup), checks.length), costPer1k: costPer1k(checks) };
-}
-
-function bucket(date: string, checks: Check[]): SafetyBucket {
+function stats(checks: Check[]): SafetyStats {
   const by = (reason: RefusalReason) => count(checks, (c) => c.reason === reason);
-  const times = checks.map((c) => c.ms);
-  return { date, checks: checks.length, attack: by('attack'), no_food: by('no_food'), unchecked: by('unchecked'), p50: percentile(times, 0.5), p95: percentile(times, 0.95), p99: percentile(times, 0.99), backupRate: rate(count(checks, (c) => c.backup), checks.length), costPer1k: costPer1k(checks) };
+  const n = checks.length, times = checks.map((c) => c.ms), attack = by('attack'), no_food = by('no_food'), unchecked = by('unchecked'), refused = attack + no_food + unchecked;
+  return {
+    checks: n, refused, attack, no_food, unchecked, refusedRate: rate(refused, n), backupRate: rate(count(checks, (c) => c.backup), n),
+    p50: percentile(times, 0.5), p95: percentile(times, 0.95), p99: percentile(times, 0.99), costPer1k: rate(checks.reduce((sum, c) => sum + c.usd, 0) * 1000, n),
+  };
 }
 
 async function withText(db: TraceDb, checks: Check[]): Promise<SafetyText[]> {
   if (!checks.length) return [];
-  const { results } = await db.prepare(`SELECT request_id AS id, json_extract(body,'$.rawInput') AS text FROM trace_events WHERE type='request' AND request_id IN (${checks.map(() => '?').join(',')})`)
+  const { results } = await db.prepare(`SELECT request_id AS id, json_extract(body,'$.rawInput') AS text FROM trace_events WHERE type='request' AND parts=1 AND request_id IN (${checks.map(() => '?').join(',')})`)
     .bind(...checks.map((c) => c.id)).all<{ id: string; text: string | null }>();
   const texts = new Map(results.map((r) => [r.id, r.text]));
   return checks.map((c) => ({ id: c.id, at: c.at, text: texts.get(c.id) ?? '', reason: c.reason, score: c.score }));
@@ -83,5 +80,5 @@ export async function loadSafetyReport(db: TraceDb, window: Window, now = new Da
   const newest = current.filter((c) => c.reason !== null).reverse().slice(0, LIST);
   const closest = current.filter((c) => c.reason === null && c.finished && c.score !== null).sort((a, b) => b.score! - a.score!).slice(0, LIST);
   const [refused, letIn] = await Promise.all([withText(db, newest), withText(db, closest)]);
-  return { current: summarize(current), previous: summarize(previous), series: dates.map((d) => bucket(d, current.filter((c) => key(c.at) === d))), refused, letIn };
+  return { current: stats(current), previous: stats(previous), series: dates.map((date) => ({ date, ...stats(current.filter((c) => key(c.at) === date)) })), refused, letIn };
 }

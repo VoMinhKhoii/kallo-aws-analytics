@@ -21,7 +21,7 @@ function store() {
     event(id, 'llm', at, { stage: 'decomposition', model: 'claude-opus-5-5', latencyMs: 9000, costUsd: 0.01, error: null, response: '{}' });
     if (final) event(id, 'final', at, { status: 'success', errorCode: null, ...final });
   };
-  return { db, meal };
+  return { db, meal, event };
 }
 
 test('counts refusals by reason and leaves other model calls out', async () => {
@@ -57,6 +57,14 @@ test('both checks failing is a refusal; a person who left is not a check', async
   const r = await loadSafetyReport(db, '7d', NOW);
   assert.equal(r.current.checks, 1);
   assert.equal(r.refused[0].reason, 'unchecked');
+});
+
+test('a request with two results counts once, by its last one', async () => {
+  const { db, meal, event } = store();
+  meal('a', '2026-12-24T09:00:00.000Z', 'write a poem', [{ response: scores(0.97) }], {});
+  event('a', 'final', '2026-12-24T09:00:01.000Z', { status: 'error', errorCode: 'input_screen_attack' });
+  const r = await loadSafetyReport(db, '7d', NOW);
+  assert.deepEqual([r.current.checks, r.current.refused, r.refused.length], [1, 1, 1]);
 });
 
 test('let-in meals are listed closest to the cut-off first, failed runs left out', async () => {
