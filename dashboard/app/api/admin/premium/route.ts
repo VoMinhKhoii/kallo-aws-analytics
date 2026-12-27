@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { authorizeRequest } from '@/lib/auth';
 import { connectAdminDb } from '@/lib/admin/db/client';
+import { withAdminRead } from '@/lib/admin/db/read';
 import { getOperator } from '@/lib/admin/operator';
 import { getOverview, listEndingSoon } from '@/lib/admin/premium/accounts/overview';
 import { getEndingByDay, getPremiumTrend } from '@/lib/admin/premium/accounts/trend';
@@ -34,33 +35,34 @@ const actionSchema = z.discriminatedUnion('action', [
 export async function GET(request: Request) {
   const access = authorizeRequest(request, { role: 'founder' });
   if ('response' in access) return access.response;
-  const connection = connectAdminDb();
   try {
-    const url = new URL(request.url);
-    const query = url.searchParams.get('search');
-    if (query !== null) {
-      const term = z.string().trim().min(2).max(100).parse(query);
-      return json(await searchAccounts(connection.db, term));
-    }
-    const action = url.searchParams.get('activity');
-    if (action !== null) return json({ activity: await listActivity(connection.db, { action: z.enum(['grant','end','offer','undo']).parse(action), limit: 100 }) });
-    const id = url.searchParams.get('account');
-    if (id) return json(await getAccount(connection.db, z.string().uuid().parse(id)));
-    const [schema] = await connection.db.execute(sql`SELECT to_regclass('public.premium_settings')::text AS settings, to_regclass('public.premium_grant_audit')::text AS audit`);
-    if (!schema.settings || !schema.audit) return json({ error: 'The Premium migrations from Kallo PRs #414–415 have not been applied to the production database.', code: 'MIGRATIONS_REQUIRED' }, 503);
-    const overview = await getOverview(connection.db);
-    const offer = await getWelcomeOffer(connection.db);
-    const activity = await listActivity(connection.db);
-    const ending = await listEndingSoon(connection.db);
-    const trend = await getPremiumTrend(connection.db);
-    const endingByDay = await getEndingByDay(connection.db);
-    const launch = await getLaunchSettings(connection.db);
-    return json({ overview, offer, launch, activity, ending, trend, endingByDay });
+    return await withAdminRead(async db => {
+      const url = new URL(request.url);
+      const query = url.searchParams.get('search');
+      if (query !== null) {
+        const term = z.string().trim().min(2).max(100).parse(query);
+        return json(await searchAccounts(db, term));
+      }
+      const action = url.searchParams.get('activity');
+      if (action !== null) return json({ activity: await listActivity(db, { action: z.enum(['grant','end','offer','undo']).parse(action), limit: 100 }) });
+      const id = url.searchParams.get('account');
+      if (id) return json(await getAccount(db, z.string().uuid().parse(id)));
+      const [schema] = await db.execute(sql`SELECT to_regclass('public.premium_settings')::text AS settings, to_regclass('public.premium_grant_audit')::text AS audit`);
+      if (!schema.settings || !schema.audit) return json({ error: 'The Premium migrations from Kallo PRs #414–415 have not been applied to the production database.', code: 'MIGRATIONS_REQUIRED' }, 503);
+      const overview = await getOverview(db);
+      const offer = await getWelcomeOffer(db);
+      const activity = await listActivity(db);
+      const ending = await listEndingSoon(db);
+      const trend = await getPremiumTrend(db);
+      const endingByDay = await getEndingByDay(db);
+      const launch = await getLaunchSettings(db);
+      return json({ overview, offer, launch, activity, ending, trend, endingByDay });
+    });
   } catch (error) {
     if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
     console.error('[admin/premium] Read failed');
     return json({ error: 'Premium data could not be loaded. Try refreshing.' }, 502);
-  } finally { await connection.close(); }
+  }
 }
 
 export async function POST(request: Request) {

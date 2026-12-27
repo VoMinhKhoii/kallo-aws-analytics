@@ -8,6 +8,8 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kallo-admin" }],
   // Kallo's AI meal traces, filled by the kallo-trace-ingest Worker (../trace-ingest).
+  // kallo-admin-db uses the production session pooler with query caching disabled.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "594ce35905104d5488f405f5efb51c0f", "localConnectionString": "postgres://localhost:5432/postgres" }],
   "d1_databases": [
     { "binding": "TRACES", "database_name": "kallo-traces", "database_id": "1cc13d01-7f6d-4fb4-9012-ddc4058f71dd" },
     // The /email page's campaigns, send log and unsubscribes. Schema: migrations/

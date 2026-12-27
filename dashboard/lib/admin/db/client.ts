@@ -1,6 +1,6 @@
 import 'server-only';
 import postgres from 'postgres';
-import { drizzle } from 'drizzle-orm/postgres-js';
+import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 // A request-scoped connection works in Workers; do not retain sockets between requests.
 export function connectAdminDb(options: { statementTimeoutMs?: number } = {}) {
@@ -9,4 +9,4 @@ export function connectAdminDb(options: { statementTimeoutMs?: number } = {}) {
   const client = postgres(url.toString(), { prepare: false, max: 1, connect_timeout: 10, idle_timeout: 5, ...(options.statementTimeoutMs ? { connection: { statement_timeout: options.statementTimeoutMs } } : {}) });
   return { db: drizzle(client), close: () => client.end({ timeout: 1 }) };
 }
-export type AppDb = ReturnType<typeof drizzle>;
+export type AppDb = PostgresJsDatabase;

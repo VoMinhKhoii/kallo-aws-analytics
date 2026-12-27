@@ -59,6 +59,19 @@ and the existing bounded trace contract.
 
 ## Deploy
 
+Overview, Premium GET requests and the signed-in database status check use
+the `HYPERDRIVE` binding on Workers. The existing `kallo-admin-db` configuration
+points to the production Supabase session pooler on port 5432. Keep query
+caching disabled so admins see changes immediately on refresh. Each read
+uses a read-only transaction with an eight-second statement timeout.
+Local Node, other routes and all writes still use `DATABASE_URL`.
+
+The public `/api/health` endpoint only checks that the Worker responds.
+To check database access, verify that `/api/admin/status` returns
+`{"ok":true}` in a signed-in session and refresh both Overview and Premium.
+The deployment verifier runs these three requests concurrently for each
+Overview window.
+
 From `dashboard/`:
 
 ```sh
