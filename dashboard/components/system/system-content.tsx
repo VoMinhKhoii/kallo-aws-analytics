@@ -12,6 +12,7 @@ import { MetricSection } from '@/components/shared/metric-section';
 import { LazySeriesChart } from '@/components/charts/lazy-series-chart';
 import { useCloudMonitoring } from '@/lib/use-cloud-monitoring';
 import { useSessionRole } from '@/lib/use-auth';
+import { AlertList } from './alert-list';
 import { RunControl } from './run-control';
 import { PipelinePanel, usePipelineHealth } from './pipeline-health';
 
@@ -89,5 +90,6 @@ export function System({win, setWin}: {win: string; setWin: (v: string) => void}
       {tab === 'meals' && <PipelinePanel health={health} />}
       {tab === 'startup' && <LazySeriesChart {...chart} title="Container startup p95" format="duration" rows={chartPoints} series={[{key: 'startup_p95_ms', label: 'Startup p95', color: 'var(--console-data)'}]} />}
     </MetricTabs>
+    <AlertList />
 {monitoring.data?.delivery_source !== 'cloudflare-direct' && <MetricSection title="Snapshot">{auth.role === 'founder' ? <RunControl /> : <p className="text-sm text-muted-foreground">Founder only</p>}</MetricSection>}</div>;
 }
