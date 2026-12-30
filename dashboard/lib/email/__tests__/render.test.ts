@@ -176,7 +176,7 @@ test('the weekly draw uses lining figures in both languages', () => {
   const draw = TEMPLATES.find(t => t.id === 'lucky-number')!;
   for (const locale of ['en', 'vi'] as const) {
     const html = draw.content[locale].html.replace(/\[[1-5]\]/g, '89');
-    assert.match(html, /font-family:Lora,Baskerville,[^>]*font-variant-numeric:lining-nums tabular-nums[^>]*>89 89 89 89 89<\/p>/);
+    assert.match(html, /font-family:'Helvetica Neue',[^>]*font-variant-numeric:lining-nums tabular-nums[^>]*>89 89 89 89 89<\/p>/);
   }
 });
 

@@ -124,7 +124,7 @@ test('fixed panels use the inbox theme for the logo and start notification text 
 test('89 uses lining digits and the outer area stays transparent in both languages', () => {
   for (const locale of ['en', 'vi'] as const) {
     const { html, text } = activationPreview(locale, null, 89);
-    assert.match(html, /class="number"[^>]*font-family:Lora,Baskerville,'Times New Roman',Times,serif;font-variant-numeric:lining-nums tabular-nums[^>]*>89<\/span>/);
+    assert.match(html, /class="number"[^>]*font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-variant-numeric:lining-nums tabular-nums[^>]*>89<\/span>/);
     assert.match(text, /\b89\b/);
     const top = html.split('<body class="kallo-mail"')[1].split('<td class="copy"')[0];
     assert.doesNotMatch(top, /background|bgcolor/);
@@ -142,7 +142,6 @@ test('default placement keeps the logo in the card, above the greeting, with no 
       assert.equal(inside.subject, outside.subject);
       const [top, card] = inside.html.split('<td class="copy"');
       assert.doesNotMatch(top, /<img|<td class="header"/);
-      assert.match(top, /@font-face\{font-family:Lora;.*fonts\.gstatic\.com\/s\/lora/);
       assert.match(card, /<img[^>]*alt=""[^>]*>.*<\/div><p[^>]*>(Hi,|Chào bạn,)/);
       for (const logo of inside.attachments) assert.ok(card.includes('cid:' + logo.content_id));
       if (typeof mode !== 'string' && mode.fixed !== 'light') {
