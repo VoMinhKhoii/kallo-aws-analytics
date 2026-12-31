@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
 import { withAdminDb, withAdminRead, type AppDb } from '@/lib/admin/db/client';
-import { logDbFailure } from '@/lib/admin/db/errors';
+import { logFailure } from '@/lib/admin/db/errors';
 import { LOCALES } from '@/lib/email/brand';
 import { EmailError, MAX_SQL_LENGTH, audienceSchema, contentSchema, draftSchema, providerSchema } from '@/lib/email/input';
 import { contentProblem, type CampaignContent } from '@/lib/email/render';
@@ -111,7 +111,7 @@ export async function GET(request: Request) {
   } catch (error) {
     if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
     if (error instanceof EmailError) return json({ error: error.message }, 400);
-    logDbFailure('[admin/email] Read', error);
+    logFailure('[admin/email] Read', error);
     return json({ error: 'Email data could not be loaded. Try refreshing.' }, 502);
   }
 }
@@ -178,7 +178,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     if (error instanceof EmailError) return json({ error: error.message }, 400);
-    logDbFailure(`[admin/email] ${input.action}`, error);
+    logFailure(`[admin/email] ${input.action}`, error);
     return json({ error: input.action === 'translate' ? 'Translation failed. Try again, or write this version by hand.' : 'That did not work. Refresh and try again.' }, 502);
   }
 }

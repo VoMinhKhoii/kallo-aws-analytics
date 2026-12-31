@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
 import { withAdminDb, withAdminRead } from '@/lib/admin/db/client';
-import { logDbFailure } from '@/lib/admin/db/errors';
+import { logFailure } from '@/lib/admin/db/errors';
 import { getOperator } from '@/lib/admin/operator';
 import { LaunchError, findLuckyHolders, getLaunchStatus, grantLaunchPrize } from '@/lib/admin/launch/giveaway';
 import { LAUNCH_MISSING, MAX_LUCKY_NUMBER, describePrizeResult } from '@/lib/admin/launch/shared';
@@ -14,7 +14,7 @@ const actionSchema = z.object({ action: z.literal('grant'), email: z.string().tr
 function failed(error: unknown, what: string) {
   if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
   if (error instanceof LaunchError) return error.message === LAUNCH_MISSING ? json({ error: error.message, code: 'LAUNCH_MISSING' }, 503) : json({ error: error.message }, 502);
-  logDbFailure(`[admin/launch] ${what}`, error);
+  logFailure(`[admin/launch] ${what}`, error);
   return json({ error: `${what} did not work. Refresh and try again.` }, 502);
 }
 

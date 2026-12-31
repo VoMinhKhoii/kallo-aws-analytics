@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
 import { withAdminDb } from '@/lib/admin/db/client';
-import { logDbFailure } from '@/lib/admin/db/errors';
+import { logFailure } from '@/lib/admin/db/errors';
 import { selectedPayload, traceCacheControl } from '@/lib/traces/detail';
 export const dynamic = 'force-dynamic';
 const json = (data: unknown, status = 200, cache = 'no-store') => Response.json(data, { status, headers: { 'Cache-Control': cache } });
@@ -20,5 +20,5 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const selected = await withAdminDb(db => selectedPayload(db, parsed.data, source.data, kind.data, node.data));
     if (!selected) return json({error:'Trace node not found.'},404);
     return json(selected.payload, 200, traceCacheControl(selected.status, params.get('refresh') === '1'));
-  } catch (error) { logDbFailure('[traces] Payload', error); return json({ error: 'Trace could not be loaded.' }, 502); }
+  } catch (error) { logFailure('[traces] Payload', error); return json({ error: 'Trace could not be loaded.' }, 502); }
 }

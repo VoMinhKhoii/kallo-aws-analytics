@@ -1,5 +1,5 @@
-import { after } from 'node:test';
-import type { PGlite } from '@electric-sql/pglite';
+import { after, type TestContext } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
@@ -22,4 +22,22 @@ export async function serve(pg: PGlite, onQuery?: (query: string) => void): Prom
   open.add(pg);
   pg.close = async () => { open.delete(pg); await client.end({ timeout: 1 }); await server.stop(); await close(); };
   return { db: drizzle(client, { logger: onQuery && { logQuery: onQuery } }), url };
+}
+
+/** Points DATABASE_URL, which withAdminDb uses outside Workers, at a fresh database. */
+export async function database(t: TestContext, setup = '') {
+  const pg = new PGlite();
+  await pg.exec(setup);
+  const { url } = await serve(pg);
+  const before = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = url;
+  t.after(() => { if (before === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = before; });
+  return pg;
+}
+
+/** Collects what the code under test logs with console.error. */
+export function logged(t: TestContext) {
+  const lines: string[] = [];
+  t.mock.method(console, 'error', (...parts: unknown[]) => { lines.push(parts.join(' ')); });
+  return lines;
 }

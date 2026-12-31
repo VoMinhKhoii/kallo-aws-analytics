@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { authorizeRequest } from '@/lib/auth';
 import { withAdminDb, withAdminRead } from '@/lib/admin/db/client';
-import { logDbFailure } from '@/lib/admin/db/errors';
+import { logFailure } from '@/lib/admin/db/errors';
 import { getOperator } from '@/lib/admin/operator';
 import { getOverview, listEndingSoon } from '@/lib/admin/premium/accounts/overview';
 import { getEndingByDay, getPremiumTrend } from '@/lib/admin/premium/accounts/trend';
@@ -36,19 +36,25 @@ export async function GET(request: Request) {
   const access = authorizeRequest(request, { role: 'founder' });
   if ('response' in access) return access.response;
   try {
-    return await withAdminRead(async db => {
-      const url = new URL(request.url);
-      const query = url.searchParams.get('search');
-      if (query !== null) {
-        const term = z.string().trim().min(2).max(100).parse(query);
-        return json(await searchAccounts(db, term));
-      }
-      const action = url.searchParams.get('activity');
-      if (action !== null) return json({ activity: await listActivity(db, { action: z.enum(['grant','end','offer','undo']).parse(action), limit: 100 }) });
-      const id = url.searchParams.get('account');
-      if (id) return json(await getAccount(db, z.string().uuid().parse(id)));
+    const params = new URL(request.url).searchParams;
+    const query = params.get('search');
+    if (query !== null) {
+      const term = z.string().trim().min(2).max(100).parse(query);
+      return json(await withAdminRead(db => searchAccounts(db, term)));
+    }
+    const activityAction = params.get('activity');
+    if (activityAction !== null) {
+      const action = z.enum(['grant','end','offer','undo']).parse(activityAction);
+      return json({ activity: await withAdminRead(db => listActivity(db, { action, limit: 100 })) });
+    }
+    const account = params.get('account');
+    if (account) {
+      const id = z.string().uuid().parse(account);
+      return json(await withAdminRead(db => getAccount(db, id)));
+    }
+    const home = await withAdminRead(async db => {
       const [schema] = await db.execute(sql`SELECT to_regclass('public.premium_settings')::text AS settings, to_regclass('public.premium_grant_audit')::text AS audit`);
-      if (!schema.settings || !schema.audit) return json({ error: 'The Premium migrations from Kallo PRs #414–415 have not been applied to the production database.', code: 'MIGRATIONS_REQUIRED' }, 503);
+      if (!schema.settings || !schema.audit) return null;
       const overview = await getOverview(db);
       const offer = await getWelcomeOffer(db);
       const activity = await listActivity(db);
@@ -56,11 +62,12 @@ export async function GET(request: Request) {
       const trend = await getPremiumTrend(db);
       const endingByDay = await getEndingByDay(db);
       const launch = await getLaunchSettings(db);
-      return json({ overview, offer, launch, activity, ending, trend, endingByDay });
+      return { overview, offer, launch, activity, ending, trend, endingByDay };
     });
+    return home ? json(home) : json({ error: 'The Premium migrations from Kallo PRs #414–415 have not been applied to the production database.', code: 'MIGRATIONS_REQUIRED' }, 503);
   } catch (error) {
     if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
-    logDbFailure('[admin/premium] Read', error);
+    logFailure('[admin/premium] Read', error);
     return json({ error: 'Premium data could not be loaded. Try refreshing.' }, 502);
   }
 }
@@ -90,7 +97,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     const safe = error instanceof LaunchError || /^(Pick a date|That action|Nothing to restore)/.test(message);
-    if (!safe) logDbFailure(`[admin/premium] ${parsed.action}`, error);
+    if (!safe) logFailure(`[admin/premium] ${parsed.action}`, error);
     return json({ error: safe ? message : 'The action could not be completed. Refresh and try again.' }, safe ? 400 : 502);
   }
 }

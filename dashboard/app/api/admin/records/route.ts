@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
 import { withAdminDb, withAdminRead, type AppDb } from '@/lib/admin/db/client';
-import { logDbFailure } from '@/lib/admin/db/errors';
+import { logFailure } from '@/lib/admin/db/errors';
 export const dynamic = 'force-dynamic';
 const filters = z.object({ kind: z.enum(['requests', 'feedback']), page: z.coerce.number().int().min(1).max(10000).default(1), status: z.string().max(20).default('all'), type: z.enum(['all', 'bug', 'ingredient', 'idea']).default('all'), id: z.string().uuid().optional(), summary: z.literal('1').optional() });
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       const [count] = await db.execute(sql`SELECT count(*)::int AS total FROM ${table} WHERE ${where}`);
       return json({ rows, total: count.total });
     });
-  } catch (error) { logDbFailure(`[admin/records] ${kind}`, error); return json({ error: 'Records could not be loaded.' }, 502); }
+  } catch (error) { logFailure(`[admin/records] ${kind}`, error); return json({ error: 'Records could not be loaded.' }, 502); }
 }
 
 export async function POST(request: Request) {
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
   try {
     const rows = await withAdminDb(db => db.execute(sql`UPDATE public.user_feedback SET status = ${body.status}, updated_at = now() WHERE id = ${body.id}::uuid RETURNING id`));
     return rows.length ? json({ ok: true }) : json({ error: 'Feedback not found.' }, 404);
-  } catch (error) { logDbFailure('[admin/records] Feedback update', error); return json({ error: 'Feedback update failed.' }, 502); }
+  } catch (error) { logFailure('[admin/records] Feedback update', error); return json({ error: 'Feedback update failed.' }, 502); }
 }
 
 /** Feedback headline numbers and the last 30 UTC days: reports received by type, and closed. */

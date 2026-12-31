@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
 import { withAdminRead } from '@/lib/admin/db/client';
-import { logDbFailure } from '@/lib/admin/db/errors';
+import { logFailure } from '@/lib/admin/db/errors';
 import { listPrompts, promptHistory } from '@/lib/prompts/catalog';
 export const dynamic = 'force-dynamic';
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -18,5 +18,5 @@ export async function GET(request: Request) {
     if (!name) return json({ prompts: await withAdminRead(listPrompts) });
     const versions = await withAdminRead(db => promptHistory(db, name.data));
     return versions.length ? json({ name: name.data, versions }) : json({ error: 'Prompt not found.' }, 404);
-  } catch (error) { logDbFailure('[admin/prompts] Read', error); return json({ error: 'Prompts could not be loaded.' }, 502); }
+  } catch (error) { logFailure('[admin/prompts] Read', error); return json({ error: 'Prompts could not be loaded.' }, 502); }
 }

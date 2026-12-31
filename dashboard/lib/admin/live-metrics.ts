@@ -1,7 +1,7 @@
 import 'server-only';
 import { sql, type SQL } from 'drizzle-orm';
 import { withAdminRead } from './db/client';
-import { logDbFailure } from './db/errors';
+import { logFailure } from './db/errors';
 import { isDecisionMetric, readDecisionMetric } from './decision-metrics';
 import { traceStore } from '@/lib/traces/d1';
 import type { MetricName, MetricBundle, MetricPayloadMap } from '@/app/lib/types';
@@ -165,7 +165,7 @@ export async function getLiveMetrics(metrics: readonly MetricName[], from: strin
       continue;
     }
     try { data[metric] = await withAdminRead(db => db.execute(metricQuery(metric, from, to))) as never; }
-    catch (e) { errors[metric] = 'The production analytics view could not be read.'; logDbFailure(`[metrics] ${metric}`, e); }
+    catch (e) { errors[metric] = 'The production analytics view could not be read.'; logFailure(`[metrics] ${metric}`, e); }
   }
   return { data, errors, from, to };
 }

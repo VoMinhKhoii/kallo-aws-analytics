@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
 import { withAdminDb, withAdminRead } from '@/lib/admin/db/client';
-import { logDbFailure } from '@/lib/admin/db/errors';
+import { logFailure } from '@/lib/admin/db/errors';
 import { getOperator } from '@/lib/admin/operator';
 import { getPipelineComparison } from '@/lib/admin/rollouts/comparison';
 import {
@@ -31,7 +31,7 @@ function failed(error: unknown, what: string) {
       error.status
     );
   }
-  logDbFailure(`[admin/rollouts] ${what}`, error);
+  logFailure(`[admin/rollouts] ${what}`, error);
   return json({ error: `${what} did not work. Refresh and try again.` }, 502);
 }
 

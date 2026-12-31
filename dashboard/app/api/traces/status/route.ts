@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
 import { withAdminRead } from '@/lib/admin/db/client';
-import { logDbFailure } from '@/lib/admin/db/errors';
+import { logFailure } from '@/lib/admin/db/errors';
 import { traceFilters, listTraces } from '@/lib/traces/query';
 import { traceStatuses } from '@/lib/traces/status';
 export const dynamic = 'force-dynamic';
@@ -21,5 +21,5 @@ export async function GET(request: Request) {
     }
     const rows=await withAdminRead(db=>traceStatuses(db, [...new Set(ids.data)]));
     return json({rows,missing:ids.data.filter(id=>!rows.some(r=>r.id===id))});
-  } catch (error) { logDbFailure('[traces] Status', error); return json({error:'Trace statuses could not be loaded.'},502); }
+  } catch (error) { logFailure('[traces] Status', error); return json({error:'Trace statuses could not be loaded.'},502); }
 }
