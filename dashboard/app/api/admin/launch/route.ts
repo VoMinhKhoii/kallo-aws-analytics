@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
-import { connectAdminDb } from '@/lib/admin/db/client';
+import { withAdminDb, withAdminRead } from '@/lib/admin/db/client';
+import { logDbFailure } from '@/lib/admin/db/errors';
 import { getOperator } from '@/lib/admin/operator';
 import { LaunchError, findLuckyHolders, getLaunchStatus, grantLaunchPrize } from '@/lib/admin/launch/giveaway';
 import { LAUNCH_MISSING, MAX_LUCKY_NUMBER, describePrizeResult } from '@/lib/admin/launch/shared';
@@ -13,20 +14,18 @@ const actionSchema = z.object({ action: z.literal('grant'), email: z.string().tr
 function failed(error: unknown, what: string) {
   if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
   if (error instanceof LaunchError) return error.message === LAUNCH_MISSING ? json({ error: error.message, code: 'LAUNCH_MISSING' }, 503) : json({ error: error.message }, 502);
-  console.error(`[admin/launch] ${what} failed`, error instanceof Error ? error.message : String(error));
+  logDbFailure(`[admin/launch] ${what}`, error);
   return json({ error: `${what} did not work. Refresh and try again.` }, 502);
 }
 
 export async function GET(request: Request) {
   const access = authorizeRequest(request, { role: 'founder' });
   if ('response' in access) return access.response;
-  const connection = connectAdminDb();
   try {
     const number = new URL(request.url).searchParams.get('lucky');
-    if (number !== null) return json({ holders: await findLuckyHolders(connection.db, lucky.parse(number)) });
-    return json({ status: await getLaunchStatus(connection.db) });
+    if (number !== null) { const parsed = lucky.parse(number); return json({ holders: await withAdminRead(db => findLuckyHolders(db, parsed)) }); }
+    return json({ status: await withAdminRead(getLaunchStatus) });
   } catch (error) { return failed(error, 'Loading the launch'); }
-  finally { await connection.close(); }
 }
 
 export async function POST(request: Request) {
@@ -37,11 +36,8 @@ export async function POST(request: Request) {
   let input: z.output<typeof actionSchema>;
   try { input = actionSchema.parse(JSON.parse(text)); }
   catch (error) { return json({ error: error instanceof z.ZodError ? error.issues[0].message : 'Invalid request.' }, 400); }
-  const connection = connectAdminDb();
   try {
-    const operator = await getOperator(connection.db);
-    const result = await grantLaunchPrize(connection.db, input.email, operator.email);
+    const result = await withAdminDb(async db => grantLaunchPrize(db, input.email, (await getOperator(db)).email));
     return json({ result, ...describePrizeResult(result, input.email) });
   } catch (error) { return failed(error, 'Granting the prize'); }
-  finally { await connection.close(); }
 }

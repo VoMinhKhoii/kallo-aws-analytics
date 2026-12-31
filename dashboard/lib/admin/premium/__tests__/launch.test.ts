@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import type { AppDb } from '../../db/client';
+import { serve } from '../../db/__tests__/serve';
 import { LaunchError, findLuckyHolders, getLaunchStatus, grantLaunchPrize, parsePrizeResult } from '../../launch/giveaway';
 import { getLaunchSettings, saveLaunchSettings } from '../../launch/settings';
 import { LAUNCH_MISSING, PRIZE_RESULTS, describePrizeResult, launchSettingsInputSchema, fromVietnamInput, toVietnamInput, vietnamTime } from '../../launch/shared';
@@ -11,16 +10,6 @@ import { getWelcomeOffer } from '../offer/offer';
 
 const ids = { admin: '00000000-0000-4000-8000-000000000001', a: '00000000-0000-4000-8000-000000000002', b: '00000000-0000-4000-8000-000000000003', c: '00000000-0000-4000-8000-000000000004' };
 const admin = { id: ids.admin, email: 'operator@example.test' };
-
-function rowsShape(db: ReturnType<typeof drizzle>): AppDb {
-  return new Proxy(db, {
-    get(t, k) {
-      if (k === 'execute') return async (...a: unknown[]) => (await (t.execute as Function).apply(t, a)).rows;
-      if (k === 'transaction') return (fn: (tx: AppDb) => Promise<unknown>) => t.transaction(tx => fn(rowsShape(tx as unknown as ReturnType<typeof drizzle>)));
-      const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v;
-    },
-  }) as unknown as AppDb;
-}
 
 const base = `
   CREATE SCHEMA auth;
@@ -65,7 +54,7 @@ const launch = `
 async function fixture(withLaunch = true) {
   const pg = new PGlite();
   await pg.exec(base + (withLaunch ? launch : ''));
-  return { pg, db: rowsShape(drizzle(pg)) };
+  return { pg, db: (await serve(pg)).db };
 }
 
 test('every prize result reads as plain words, and an unknown answer is refused', () => {

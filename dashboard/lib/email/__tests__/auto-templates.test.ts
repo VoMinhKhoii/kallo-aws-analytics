@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import type { AppDb } from '../../admin/db/client';
+import { serve } from '../../admin/db/__tests__/serve';
 import { fill, filled, overrideProblem, parseVariables, sampleValues, type AutoContent, type AutoVariable } from '../auto-check';
 import { AUTO_TABLE_MISSING, autoTableExists, explainAutoError, getAutoTemplate, listAutoTemplates, resetOverride, saveOverride, sendAutoTest, setOverrideEnabled } from '../auto-templates';
 import { EmailError } from '../input';
@@ -42,10 +41,6 @@ test('placeholders fill with sample values, HTML-escaped in HTML only', () => {
   assert.deepEqual(parseVariables('[{"name":"code","required":true,"description":"d"},{"name":"bad name"},null,7]'), [{ name: 'code', required: true, description: 'd' }]);
 });
 
-function rowsShape(db: ReturnType<typeof drizzle>): AppDb {
-  return new Proxy(db, { get(t, k) { if (k === 'execute') return async (...a: unknown[]) => (await (t.execute as Function).apply(t, a)).rows; const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; } }) as unknown as AppDb;
-}
-
 async function fixture(withTable = true) {
   const pg = new PGlite();
   if (withTable) await pg.exec(`
@@ -63,7 +58,7 @@ async function fixture(withTable = true) {
       ('auth_otp_signin', 'vi', 'Mã đăng nhập', '[{"name":"code","required":true,"description":"The 6-digit sign-in code"}]', 'Mã Kallo', '<p>{{code}}</p>', 'Mã: {{code}}'),
       ('launch_prize', 'en', 'Prize email', '[]', 'You won', '<p>Prize</p>', 'Prize');
   `);
-  return { pg, db: rowsShape(drizzle(pg)) };
+  return { pg, db: (await serve(pg)).db };
 }
 
 test('overrides save as drafts or live, refuse a missing required placeholder, turn on only when valid, and reset to the default', async () => {

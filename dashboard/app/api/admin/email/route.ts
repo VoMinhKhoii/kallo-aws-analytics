@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
-import { connectAdminDb } from '@/lib/admin/db/client';
+import { withAdminDb, withAdminRead, type AppDb } from '@/lib/admin/db/client';
+import { logDbFailure } from '@/lib/admin/db/errors';
 import { LOCALES } from '@/lib/email/brand';
 import { EmailError, MAX_SQL_LENGTH, audienceSchema, contentSchema, draftSchema, providerSchema } from '@/lib/email/input';
 import { contentProblem, type CampaignContent } from '@/lib/email/render';
@@ -61,14 +62,17 @@ function ready(provider: z.output<typeof providerSchema>) {
   return info;
 }
 
-async function withAdminDb<T>(fn: (db: ReturnType<typeof connectAdminDb>['db']) => Promise<T>): Promise<T> {
-  const connection = connectAdminDb();
-  try { return await fn(connection.db); } catch (error) { explainAutoError(error); } finally { await connection.close(); }
+async function readAuto<T>(fn: (db: AppDb) => Promise<T>): Promise<T> {
+  try { return await withAdminRead(fn); } catch (error) { explainAutoError(error); }
 }
 
-async function audienceRecipients(audience: z.output<typeof audienceSchema>) {
-  const connection = connectAdminDb({ statementTimeoutMs: 20_000 });
-  try { return await resolveAudience(connection.db, audience); } finally { await connection.close(); }
+/** Runs a change as the signed-in founder and answers with the template as it is now. */
+async function writeAuto(key: string, change: (db: AppDb, byEmail: string) => Promise<unknown>) {
+  try { return await withAdminDb(async db => { await change(db, (await getOperator(db)).email); return { template: await getAutoTemplate(db, key) }; }); } catch (error) { explainAutoError(error); }
+}
+
+function audienceRecipients(audience: z.output<typeof audienceSchema>) {
+  return withAdminRead(db => resolveAudience(db, audience), { timeoutMs: 20_000 });
 }
 
 export async function GET(request: Request) {
@@ -92,7 +96,7 @@ export async function GET(request: Request) {
     if (url.searchParams.has('audiences')) return json({ audiences: await listAudiences(await store()) });
     const auto = url.searchParams.get('automatic');
     if (auto !== null) {
-      return json(await withAdminDb(async db => {
+      return json(await readAuto(async db => {
         if (!await autoTableExists(db)) return { missing: AUTO_TABLE_MISSING };
         if (auto) { const template = await getAutoTemplate(db, autoKey.parse(auto)); if (!template) throw new EmailError('That email no longer exists in Kallo.'); return { template }; }
         return { templates: await listAutoTemplates(db) };
@@ -107,7 +111,7 @@ export async function GET(request: Request) {
   } catch (error) {
     if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
     if (error instanceof EmailError) return json({ error: error.message }, 400);
-    console.error('[admin/email] Read failed', error instanceof Error ? error.message : String(error));
+    logDbFailure('[admin/email] Read', error);
     return json({ error: 'Email data could not be loaded. Try refreshing.' }, 502);
   }
 }
@@ -158,12 +162,12 @@ export async function POST(request: Request) {
       case 'pause': { const db = await store(); await setPaused(db, input.id, true); return json({ campaign: await getCampaign(db, input.id) }); }
       case 'audience-save': return json({ audience: await saveAudience(await store(), { id: input.id, name: input.name, sql: input.sql }) });
       case 'audience-delete': await deleteAudience(await store(), input.id); return json({ ok: true });
-      case 'auto-save': return json(await withAdminDb(async db => { await saveOverride(db, input.key, input.locale, input.content, input.enabled, (await getOperator(db)).email); return { template: await getAutoTemplate(db, input.key) }; }));
-      case 'auto-enable': return json(await withAdminDb(async db => { await setOverrideEnabled(db, input.key, input.locale, input.enabled, (await getOperator(db)).email); return { template: await getAutoTemplate(db, input.key) }; }));
-      case 'auto-reset': return json(await withAdminDb(async db => { await resetOverride(db, input.key, input.locale, (await getOperator(db)).email); return { template: await getAutoTemplate(db, input.key) }; }));
+      case 'auto-save': return json(await writeAuto(input.key, (db, by) => saveOverride(db, input.key, input.locale, input.content, input.enabled, by)));
+      case 'auto-enable': return json(await writeAuto(input.key, (db, by) => setOverrideEnabled(db, input.key, input.locale, input.enabled, by)));
+      case 'auto-reset': return json(await writeAuto(input.key, (db, by) => resetOverride(db, input.key, input.locale, by)));
       case 'auto-test': {
         ready(input.provider);
-        const template = await withAdminDb(db => getAutoTemplate(db, input.key));
+        const template = await readAuto(db => getAutoTemplate(db, input.key));
         if (!template) throw new EmailError('That email no longer exists in Kallo.');
         return json({ results: await sendAutoTest(input.provider, input.content, template, input.locale, input.to, origin) });
       }
@@ -174,7 +178,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     if (error instanceof EmailError) return json({ error: error.message }, 400);
-    console.error(`[admin/email] ${input.action} failed`, error instanceof Error ? error.message : String(error));
+    logDbFailure(`[admin/email] ${input.action}`, error);
     return json({ error: input.action === 'translate' ? 'Translation failed. Try again, or write this version by hand.' : 'That did not work. Refresh and try again.' }, 502);
   }
 }

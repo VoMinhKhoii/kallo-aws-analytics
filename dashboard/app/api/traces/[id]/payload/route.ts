@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
-import { connectAdminDb } from '@/lib/admin/db/client';
+import { withAdminDb } from '@/lib/admin/db/client';
+import { logDbFailure } from '@/lib/admin/db/errors';
 import { selectedPayload, traceCacheControl } from '@/lib/traces/detail';
 export const dynamic = 'force-dynamic';
 const json = (data: unknown, status = 200, cache = 'no-store') => Response.json(data, { status, headers: { 'Cache-Control': cache } });
@@ -15,12 +16,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const source = z.enum(['d1','logging','postgres']).safeParse(params.get('source'));
   const kind = z.enum(['stage','call']).safeParse(params.get('kind'));
   if (!source.success || !kind.success) return json({error:'Invalid trace source or node kind.'},400);
-  let connection;
   try {
-    connection = connectAdminDb({ statementTimeoutMs: 8000 });
-    const selected = await selectedPayload(connection.db, parsed.data, source.data, kind.data, node.data);
+    const selected = await withAdminDb(db => selectedPayload(db, parsed.data, source.data, kind.data, node.data));
     if (!selected) return json({error:'Trace node not found.'},404);
     return json(selected.payload, 200, traceCacheControl(selected.status, params.get('refresh') === '1'));
-  } catch { return json({ error: 'Trace could not be loaded.' }, 502); }
-  finally { await connection?.close(); }
+  } catch (error) { logDbFailure('[traces] Payload', error); return json({ error: 'Trace could not be loaded.' }, 502); }
 }

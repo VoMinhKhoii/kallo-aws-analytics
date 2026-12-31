@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
+import { serve } from '../../admin/db/__tests__/serve';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import type { AppDb } from '../../admin/db/client';
 import { normalizeSqlRows, resolveSqlAudience, singleStatement, wrapAudienceQuery } from '../sql-audience';
 import { SQL_PRESETS } from '../sql-presets';
 import { TEMPLATES } from '../snippets';
@@ -11,16 +10,6 @@ import { EmailError, audienceSchema, describeAudience } from '../input';
 import { resolveAudience } from '../audience';
 
 const id = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
-
-function rowsShape(db: ReturnType<typeof drizzle>): AppDb {
-  return new Proxy(db, {
-    get(t, k) {
-      if (k === 'execute') return async (...a: unknown[]) => (await (t.execute as Function).apply(t, a)).rows;
-      if (k === 'transaction') return (fn: (tx: AppDb) => Promise<unknown>) => t.transaction(tx => fn(rowsShape(tx as unknown as ReturnType<typeof drizzle>)));
-      const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v;
-    },
-  }) as unknown as AppDb;
-}
 
 async function fixture() {
   const pg = new PGlite();
@@ -51,7 +40,7 @@ async function fixture() {
     INSERT INTO public.launch_participants (user_id, lucky_number, from_waitlist) VALUES ('${id(1)}', 42, false), ('${id(2)}', 42, false), ('${id(3)}', 7, true), ('${id(5)}', 42, false);
     INSERT INTO public.launch_missions (user_id, kind, status) VALUES ('${id(1)}', 'log_meals', 'pending'), ('${id(2)}', 'log_meals', 'completed'), ('${id(3)}', 'log_meals', 'failed'), ('${id(3)}', 'invite_friends', 'pending');
   `);
-  return { pg, db: rowsShape(drizzle(pg)) };
+  return { pg, db: (await serve(pg)).db };
 }
 
 test('only one statement gets through: semicolons in strings, names, comments and dollar quotes do not count', () => {

@@ -1,6 +1,7 @@
 import 'server-only';
 import { sql, type SQL } from 'drizzle-orm';
 import type { AppDb } from '@/lib/admin/db/client';
+import { postgresError } from '@/lib/admin/db/errors';
 import { EmailError } from './input';
 import type { QueuedRecipient } from './store';
 
@@ -87,14 +88,6 @@ export function normalizeSqlRows(rows: Record<string, unknown>[]): QueuedRecipie
     });
   }
   return out;
-}
-
-function postgresError(error: unknown): { code: string; message: string } | null {
-  for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
-    const { code, message, severity } = e as { code?: unknown; message?: unknown; severity?: unknown };
-    if (typeof code === 'string' && typeof severity === 'string' && typeof message === 'string') return { code, message };
-  }
-  return null;
 }
 
 function explain(error: unknown): unknown {

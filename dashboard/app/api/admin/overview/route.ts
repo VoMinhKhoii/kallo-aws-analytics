@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authorizeRequest } from '@/lib/auth';
-import { withAdminRead } from '@/lib/admin/db/read';
+import { withAdminRead } from '@/lib/admin/db/client';
+import { logDbFailure } from '@/lib/admin/db/errors';
 import { aggregateCache } from '@/lib/admin/cache';
 import { loadOverview } from '@/lib/admin/overview';
 export const dynamic = 'force-dynamic';
@@ -17,5 +18,5 @@ export async function GET(request:Request) {
       return withAdminRead(db => loadOverview(db,days.data === '24h' ? '24h' : Number(days.data)));
     },refresh);
     return json({...result.value,collectedAt:result.collectedAt},200,refresh?'no-store':'private, max-age=30, stale-while-revalidate=300');
-  } catch { return json({error:'Production overview could not be loaded.'},502); }
+  } catch (error) { logDbFailure('[admin/overview] Read', error); return json({error:'Production overview could not be loaded.'},502); }
 }

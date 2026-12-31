@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { authorizeRequest } from '@/lib/auth';
-import { connectAdminDb } from '@/lib/admin/db/client';
+import { withAdminRead } from '@/lib/admin/db/client';
+import { logDbFailure } from '@/lib/admin/db/errors';
 export const dynamic = 'force-dynamic';
 
 // Kallo stores feedback screenshots in the private R2 bucket
@@ -23,13 +24,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if ('response' in access) return access.response;
   const id = z.string().uuid().safeParse((await context.params).id);
   if (!id.success) return fail('Invalid feedback ID.', 400);
-  const connection = connectAdminDb({ statementTimeoutMs: 8000 });
   let path: string | null = null;
   try {
-    const [row] = await connection.db.execute(sql`SELECT screenshot_path FROM public.user_feedback WHERE id = ${id.data}::uuid`);
+    const [row] = await withAdminRead(db => db.execute(sql`SELECT screenshot_path FROM public.user_feedback WHERE id = ${id.data}::uuid`));
     path = row?.screenshot_path == null ? null : String(row.screenshot_path);
-  } catch { return fail('Feedback could not be loaded.', 502); }
-  finally { await connection.close(); }
+  } catch (error) { logDbFailure('[admin/feedback] Screenshot lookup', error); return fail('Feedback could not be loaded.', 502); }
   if (!path) return fail('No screenshot.', 404);
   const store = await bucket();
   if (!store) return fail('Screenshot storage is not bound to this Worker.', 503);

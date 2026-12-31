@@ -1,16 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { PgDialect } from 'drizzle-orm/pg-core';
-import type { SQL } from 'drizzle-orm';
-import type { AppDb } from '../db/client';
+import { serve } from '../db/__tests__/serve';
 import { loadPipelineHealth } from '../health';
 import { listPrompts, promptHistory } from '../../prompts/catalog';
 
 async function database(setup: string) {
-  const pg = new PGlite(); const dialect = new PgDialect();
+  const pg = new PGlite();
   await pg.exec(setup);
-  const db = { async execute(query: SQL) { const q = dialect.sqlToQuery(query); return (await pg.query(q.sql, q.params)).rows; } } as unknown as AppDb;
+  const { db } = await serve(pg);
   return { db, close: () => pg.close() };
 }
 

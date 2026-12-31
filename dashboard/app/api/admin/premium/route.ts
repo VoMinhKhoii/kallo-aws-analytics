@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { authorizeRequest } from '@/lib/auth';
-import { connectAdminDb } from '@/lib/admin/db/client';
-import { withAdminRead } from '@/lib/admin/db/read';
+import { withAdminDb, withAdminRead } from '@/lib/admin/db/client';
+import { logDbFailure } from '@/lib/admin/db/errors';
 import { getOperator } from '@/lib/admin/operator';
 import { getOverview, listEndingSoon } from '@/lib/admin/premium/accounts/overview';
 import { getEndingByDay, getPremiumTrend } from '@/lib/admin/premium/accounts/trend';
@@ -60,7 +60,7 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
-    console.error('[admin/premium] Read failed');
+    logDbFailure('[admin/premium] Read', error);
     return json({ error: 'Premium data could not be loaded. Try refreshing.' }, 502);
   }
 }
@@ -74,22 +74,23 @@ export async function POST(request: Request) {
   let parsed: z.output<typeof actionSchema>;
   try { parsed = actionSchema.parse(JSON.parse(text)); }
   catch (error) { return json({ error: error instanceof z.ZodError ? error.issues[0].message : 'Invalid request.' }, 400); }
-  const connection = connectAdminDb();
   try {
-    const db = connection.db;
-    if (parsed.action === 'preview') return json(await countWho(db, parsed.input.who, parsed.input.operation));
-    const operator = await getOperator(db);
-    switch (parsed.action) {
-      case 'give': return json(await givePremium(operator, parsed.input, { db }));
-      case 'end': return json(await endFreePremium(operator, parsed.input, { db }));
-      case 'offer': await saveWelcomeOffer(operator, parsed.input, { db }); return json({ ok: true });
-      case 'launch': return json({ launch: await saveLaunchSettings(operator, parsed.input, { db }) });
-      case 'undo': return json(await undoAction(operator, parsed.input.id, parsed.input.reason, { db }));
-    }
+    if (parsed.action === 'preview') { const { who, operation } = parsed.input; return json(await withAdminRead(db => countWho(db, who, operation))); }
+    const write = parsed;
+    return await withAdminDb(async db => {
+      const operator = await getOperator(db);
+      switch (write.action) {
+        case 'give': return json(await givePremium(operator, write.input, { db }));
+        case 'end': return json(await endFreePremium(operator, write.input, { db }));
+        case 'offer': await saveWelcomeOffer(operator, write.input, { db }); return json({ ok: true });
+        case 'launch': return json({ launch: await saveLaunchSettings(operator, write.input, { db }) });
+        case 'undo': return json(await undoAction(operator, write.input.id, write.input.reason, { db }));
+      }
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     const safe = error instanceof LaunchError || /^(Pick a date|That action|Nothing to restore)/.test(message);
-    console.error('[admin/premium] Action failed');
+    if (!safe) logDbFailure(`[admin/premium] ${parsed.action}`, error);
     return json({ error: safe ? message : 'The action could not be completed. Refresh and try again.' }, safe ? 400 : 502);
-  } finally { await connection.close(); }
+  }
 }
