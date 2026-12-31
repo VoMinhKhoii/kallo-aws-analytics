@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { api, field, secondary, date, type Account } from './shared';
+import { api, field, secondary, date, isLifetime, planLabel, type Account } from './shared';
 import { QuickActions } from './quick-actions';
 
 export function AccountSearch({ selected, onSelect, detail = false, initialAccount, onChanged }: { selected: Account[]; onSelect: (account: Account) => void; detail?: boolean; initialAccount?: string; onChanged?: () => void }) {
@@ -33,10 +33,10 @@ export function AccountSearch({ selected, onSelect, detail = false, initialAccou
   return <div className="grid gap-4">
     <form onSubmit={search} className="flex flex-wrap gap-2"><label className="sr-only" htmlFor="account-search">Email, name or handle</label><input id="account-search" className={field + ' min-w-0 flex-1'} value={query} onChange={e => setQuery(e.target.value)} minLength={2} maxLength={100} required placeholder="Search by email, name or handle" /><button className={secondary} disabled={busy}>{busy ? 'Searching…' : 'Search'}</button></form>
     {error && <p role="alert" className="text-sm text-foreground mark-bad">{error}</p>}
-    <div className="divide-y divide-[var(--console-rule)]">{rows.map(row => <button type="button" key={row.id} onClick={() => void choose(row)} className="flex w-full items-center justify-between gap-4 py-4 text-left text-sm hover:bg-[var(--console-panel)]"><span className="min-w-0 break-words"><span className="block font-medium">{row.name || row.email}</span><span className="text-xs text-muted-foreground">{row.email}</span></span><span className="text-xs">{selected.some(a => a.id === row.id) ? 'Selected' : row.plan === 'paying' ? 'Paying, protected' : row.plan === 'complimentary' ? 'Free Premium' : 'Free'}</span></button>)}</div>
+    <div className="divide-y divide-[var(--console-rule)]">{rows.map(row => <button type="button" key={row.id} onClick={() => void choose(row)} className="flex w-full items-center justify-between gap-4 py-4 text-left text-sm hover:bg-[var(--console-panel)]"><span className="min-w-0 break-words"><span className="block font-medium">{row.name || row.email}</span><span className="text-xs text-muted-foreground">{row.email}</span></span><span className="text-xs">{selected.some(a => a.id === row.id) ? 'Selected' : row.plan === 'paying' ? 'Paying, protected' : row.plan === 'complimentary' ? isLifetime(row) ? 'Lifetime Premium' : 'Free Premium' : 'Free'}</span></button>)}</div>
     {rows.length === 0 && !busy && <p className="text-sm text-muted-foreground">Search for an account to inspect its plan and grants.</p>}
-    {account && <section className="grid gap-2 border-t border-[var(--console-rule)] pt-4"><h3 className="break-all font-medium">{account.name || account.email}</h3>{account.name && <p className="break-all text-xs text-muted-foreground">{account.email}</p>}<p className="text-sm">{account.plan} · Joined {date(account.joinedAt)}</p>
-      <QuickActions key={account.id} accountId={account.id} paying={account.plan === 'paying'} onDone={() => { void show(account.id); onChanged?.(); }} />
+    {account && <section className="grid gap-2 border-t border-[var(--console-rule)] pt-4"><h3 className="break-all font-medium">{account.name || account.email}</h3>{account.name && <p className="break-all text-xs text-muted-foreground">{account.email}</p>}<p className="text-sm">{planLabel(account)} · Joined {date(account.joinedAt)}</p>
+      <QuickActions key={account.id} accountId={account.id} paying={account.plan === 'paying'} lifetime={isLifetime(account)} onDone={() => { void show(account.id); onChanged?.(); }} />
       <div className="divide-y divide-[var(--console-rule)]">{account.grants?.map(g => <div key={g.id} className="flex flex-wrap justify-between gap-4 py-4 text-sm"><span>{g.kind} · {g.status}</span><span className="text-muted-foreground">{g.startsAt ? date(g.startsAt) : '—'} → {date(g.expiresAt)}</span></div>)}</div></section>}
   </div>;
 }

@@ -25,6 +25,8 @@ const length = z.discriminatedUnion('unit', [
     // A calendar date; Premium runs to the end of that day (UTC).
     until: z.iso.date('Pick a real date.'),
   }),
+  // No end date.
+  z.object({ unit: z.literal('lifetime') }),
 ]);
 
 export const giveInputSchema = z
@@ -40,6 +42,10 @@ export const giveInputSchema = z
   .refine(
     (input) => input.who.kind !== 'everyone' || input.confirm === 'EVERYONE',
     { message: 'Type EVERYONE to give everyone Premium.', path: ['confirm'] }
+  )
+  .refine(
+    (input) => input.length.unit !== 'lifetime' || input.who.kind === 'users',
+    { message: 'Lifetime Premium goes only to picked people.', path: ['length'] }
   );
 
 export const endInputSchema = z

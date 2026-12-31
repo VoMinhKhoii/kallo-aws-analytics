@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import type { AdminUser } from '@/lib/admin/operator';
 import { recordAudit } from '@/lib/admin/premium/activity/audit';
 import type { ParsedGiveInput } from '@/lib/admin/premium/grants/grant-input';
-import { promoEndsSql } from '@/lib/admin/premium/targets/plan-sql';
+import { lifetimePromoSql, promoEndsSql } from '@/lib/admin/premium/targets/plan-sql';
 import { whoCondition } from '@/lib/admin/premium/targets/resolve-who';
 import { Errors } from '@/lib/admin/errors';
 import type { AppDb } from '@/lib/admin/db/client';
@@ -23,6 +23,7 @@ export interface ActionResult {
 }
 
 export interface GiveResult extends ActionResult {
+  /** The latest end date given; null when nobody changed or it is lifetime. */
   expiresAt: Date | null;
 }
 
@@ -53,6 +54,7 @@ export async function givePremium(
   const until = untilEnd(input, now);
   const auditId = crypto.randomUUID();
   const nowIso = now.toISOString();
+  const lifetime = input.length.unit === 'lifetime';
   const days = input.length.unit === 'days' ? input.length.days : null;
 
   // extend: from whichever is later, now or the end of their free time.
@@ -60,9 +62,17 @@ export async function givePremium(
     input.mode === 'extend'
       ? sql`GREATEST(${nowIso}::timestamptz, COALESCE(${promoEndsSql(sql`u.id`)}, ${nowIso}::timestamptz))`
       : sql`${nowIso}::timestamptz`;
-  const expires = until
-    ? sql`${until.toISOString()}::timestamptz`
-    : sql`${base} + make_interval(days => ${days}::int)`;
+  const expires = lifetime
+    ? sql`NULL::timestamptz`
+    : until
+      ? sql`${until.toISOString()}::timestamptz`
+      : sql`${base} + make_interval(days => ${days}::int)`;
+
+  // Nothing can be added to a lifetime account; only Restart replaces it.
+  const reached =
+    lifetime || input.mode === 'extend'
+      ? sql`${whoCondition(input.who)} AND NOT ${lifetimePromoSql(sql`u.id`)}`
+      : whoCondition(input.who);
 
   return deps.db.transaction(async (tx) => {
     const db = tx as unknown as AppDb;
@@ -71,7 +81,7 @@ export async function givePremium(
     // anything (canceling a complimentary grant can change group membership), and
     // the set never leaves PostgreSQL. Undo finds the replaced grants by the marker.
     const inserted = (await db.execute(sql`
-      WITH targets AS (SELECT u.id FROM auth.users AS u WHERE ${whoCondition(input.who)}),
+      WITH targets AS (SELECT u.id FROM auth.users AS u WHERE ${reached}),
       replaced AS (
         UPDATE public.entitlement_grants AS g SET status='canceled', canceled_by_action=${auditId}::uuid,
           updated_at=${nowIso}::timestamptz
@@ -92,10 +102,11 @@ export async function givePremium(
       JOIN targets AS t ON t.id = u.id
       CROSS JOIN (VALUES ('production'), ('sandbox')) AS env(name)
       RETURNING user_id::text AS user_id, expires_at
-    `)) as unknown as { user_id: string; expires_at: string }[];
+    `)) as unknown as { user_id: string; expires_at: string | null }[];
 
     const userCount = new Set(inserted.map((row) => row.user_id)).size;
     const latest = inserted.reduce<Date | null>((max, row) => {
+      if (row.expires_at === null) return max;
       const at = new Date(row.expires_at);
       return max === null || at > max ? at : max;
     }, null);

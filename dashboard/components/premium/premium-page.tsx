@@ -57,7 +57,7 @@ export default function PremiumPage() {
         <div className="max-w-2xl"><MetricSection title="Welcome offer"><OfferEditor key={JSON.stringify([data.offer.enabled, data.offer.days, data.offer.autoOffAt])} offer={data.offer} onSaved={onSaved} /></MetricSection></div>
         <div className="max-w-2xl"><MetricSection title="Launch"><LaunchEditor key={JSON.stringify(data.launch)} launch={data.launch} trialDays={data.offer.days} onSaved={onSaved} /></MetricSection></div>
       </div>}
-      {data && tab === 'give' && <div className="max-w-2xl"><GiveEditor onSaved={onSaved} /></div>}
+      {data && tab === 'give' && <div className="max-w-2xl"><GiveEditor onSaved={() => void load()} onShowActivity={() => setTab('activity')} /></div>}
       {tab === 'accounts' && <div className="max-w-3xl"><AccountSearch selected={[]} onSelect={() => {}} detail initialAccount={accountId} onChanged={onSaved} /></div>}
       {tab === 'giveaway' && <GiveawayTab />}
       {data && tab === 'activity' && <ActivityTab rows={data.activity} onSaved={onSaved} />}

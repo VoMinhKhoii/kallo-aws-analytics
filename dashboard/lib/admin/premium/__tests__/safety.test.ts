@@ -16,6 +16,11 @@ test('bulk grants and ends require distinct typed confirmations', () => {
   assert.equal(endInputSchema.safeParse({ who: input.who, reason, confirm: 'EVERYONE' }).success, false);
   assert.equal(endInputSchema.safeParse({ who: input.who, reason, confirm: 'END' }).success, true);
 });
+test('lifetime goes only to picked people', () => {
+  const input = { length: { unit: 'lifetime' }, mode: 'extend', reason, confirm: 'EVERYONE' };
+  assert.equal(giveInputSchema.safeParse({ ...input, who: { kind: 'users', userIds: ['00000000-0000-4000-8000-000000000001'] } }).success, true);
+  for (const who of [{ kind: 'everyone' }, { kind: 'group', plan: 'free' }]) assert.match(giveInputSchema.safeParse({ ...input, who }).error!.issues[0].message, /picked people/);
+});
 test('offer and grants reject out-of-bounds lengths and invalid calendar dates', () => {
   for (const days of [0, 366, 1.5]) assert.equal(offerInputSchema.safeParse({ enabled: true, days, autoOffOn: null, reason }).success, false);
   assert.equal(offerInputSchema.safeParse({ enabled: true, days: 14, autoOffOn: '2026-02-30', reason }).success, false);

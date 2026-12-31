@@ -461,16 +461,15 @@ async function run() {
     await goto('/premium?tab=overview');
     await enabled(page.getByRole('button', { name: 'Save welcome offer', exact: true }));
     await page.getByRole('tab', { name: 'Give / End', exact: true }).click(); await settle();
-    for (const name of ['Who', 'Action', 'Mode', 'Length'])
-      await enabled(page.getByRole('combobox', { name, exact: true }));
+    for (const [group, name] of [['What', 'Give free Premium'], ['What', 'End free Premium'], ['Who', 'People I pick'], ['How long', 'Lifetime']])
+      await enabled(page.getByRole('group', { name: group, exact: true }).getByRole('button', { name, exact: true }));
+    await enabled(page.getByRole('combobox', { name: 'Add a person', exact: true }));
     await enabled(page.getByRole('textbox', { name: 'Reason', exact: true }));
-    await enabled(page.getByRole('button', { name: 'Preview affected accounts', exact: true }));
-    const actions = await page.getByRole('combobox', { name: 'Action', exact: true }).locator('option').allTextContents();
-    assert(actions.includes('Give free Premium') && actions.includes('End free Premium'), 'Give/end actions missing');
+    assert(await page.getByRole('button', { name: 'Give 14 days of Premium', exact: true }).isDisabled(), 'Give is enabled with nobody picked');
     await page.getByRole('tab', { name: 'Activity', exact: true }).click(); await settle();
     const undo = page.getByRole('button', { name: 'Undo', exact: true });
     if (await undo.count()) await enabled(undo.first());
-    return `Offer, give/end, preview checked; ${await undo.count()} undo controls; nothing submitted`;
+    return `Offer, give/end checked; ${await undo.count()} undo controls; nothing submitted`;
   });
   await check('Feedback status filters (no status changes)', async () => {
     await goto('/feedback');
