@@ -28,31 +28,30 @@ export function payingSql(userId: SQL): SQL {
   )`;
 }
 
-/**
- * True when the account holds an active free (promo) Premium grant. Scoped to
- * production like `promoEndsSql`, so "on free Premium" always has an end date.
- */
-export function activePromoSql(userId: SQL): SQL {
-  return sql`EXISTS (
-    SELECT 1 FROM public.entitlement_grants AS cg
+/** The account's active free (promo) Premium grants, production only so everything below agrees. */
+const activePromos = (userId: SQL) => sql`FROM public.entitlement_grants AS cg
     WHERE cg.user_id = ${userId}
       AND cg.source = 'promo'
       AND cg.entitlement_key = 'premium'
       AND cg.environment = 'production'
-      AND ${active('cg')}
-  )`;
+      AND ${active('cg')}`;
+
+/** True when the account holds free Premium, dated or lifetime. */
+export function activePromoSql(userId: SQL): SQL {
+  return sql`EXISTS (SELECT 1 ${activePromos(userId)})`;
 }
 
-/** When the account's free Premium ends (production grants), or NULL. */
+/** True when the account holds free Premium with no end date. */
+export function lifetimePromoSql(userId: SQL): SQL {
+  return sql`EXISTS (SELECT 1 ${activePromos(userId)} AND cg.expires_at IS NULL)`;
+}
+
+/**
+ * When the account's free Premium ends. NULL when it has none, and when it is
+ * lifetime: a lifetime grant outlasts any dated one.
+ */
 export function promoEndsSql(userId: SQL): SQL {
-  return sql`(
-    SELECT max(eg.expires_at) FROM public.entitlement_grants AS eg
-    WHERE eg.user_id = ${userId}
-      AND eg.source = 'promo'
-      AND eg.entitlement_key = 'premium'
-      AND eg.environment = 'production'
-      AND ${active('eg')}
-  )`;
+  return sql`(SELECT CASE WHEN bool_and(cg.expires_at IS NOT NULL) THEN max(cg.expires_at) END ${activePromos(userId)})`;
 }
 
 export type AccountPlan = 'paying' | 'complimentary' | 'free';

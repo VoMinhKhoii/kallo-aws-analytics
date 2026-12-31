@@ -2,6 +2,7 @@ import 'server-only';
 import { type SQL, sql } from 'drizzle-orm';
 import {
   activePromoSql,
+  lifetimePromoSql,
   payingSql,
 } from '@/lib/admin/premium/targets/plan-sql';
 import type { Who } from '@/lib/admin/premium/targets/who-input';
@@ -9,20 +10,22 @@ import type { Who } from '@/lib/admin/premium/targets/who-input';
 /**
  * The SQL condition (over `auth.users AS u`) selecting the NON-paying accounts
  * a Who names. Paying accounts are excluded for every kind, so no action here
- * can ever change a subscriber.
+ * can ever change a subscriber. Lifetime accounts are left out of groups and
+ * everyone too: lifetime is given and ended only by picking the person.
  */
 export function whoCondition(who: Who): SQL {
   const notPaying = sql`NOT ${payingSql(sql`u.id`)}`;
+  const notLifetime = sql`NOT ${lifetimePromoSql(sql`u.id`)}`;
   switch (who.kind) {
     case 'everyone':
-      return notPaying;
+      return sql`${notPaying} AND ${notLifetime}`;
     case 'users':
       return sql`${notPaying} AND u.id IN (${sql.join(
         who.userIds.map((id) => sql`${id}::uuid`),
         sql`, `
       )})`;
     case 'group': {
-      const parts: SQL[] = [notPaying];
+      const parts: SQL[] = [notPaying, notLifetime];
       if (who.plan === 'free') {
         parts.push(sql`NOT ${activePromoSql(sql`u.id`)}`);
       } else if (who.plan === 'complimentary') {

@@ -9,6 +9,9 @@ import { getWelcomeOffer, saveWelcomeOffer } from '../offer/offer';
 import { giveInputSchema, endInputSchema } from '../grants/grant-input';
 import { offerInputSchema } from '../offer/offer-input';
 import { countWho } from '../targets/count-who';
+import { getAccount } from '../accounts/lookup';
+import { getOverview, listEndingSoon } from '../accounts/overview';
+import { getEndingByDay } from '../accounts/trend';
 
 const ids = { admin: '00000000-0000-4000-8000-000000000001', free: '00000000-0000-4000-8000-000000000002', promo: '00000000-0000-4000-8000-000000000003', paid: '00000000-0000-4000-8000-000000000004', store: '00000000-0000-4000-8000-000000000005' };
 const admin = { id: ids.admin, email: 'operator@example.test' };
@@ -18,12 +21,13 @@ async function fixture() {
   const pg = new PGlite();
   await pg.exec(`
     CREATE SCHEMA auth;
-    CREATE TABLE auth.users (id uuid PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, created_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE public.public_profiles (user_id uuid PRIMARY KEY, display_name text);
     CREATE TABLE public.entitlement_grants (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid REFERENCES auth.users(id),
       entitlement_key text, source text, environment text, product_id text,
       starts_at timestamptz, expires_at timestamptz, status text, will_renew boolean,
-      external_ref text, canceled_by_action uuid, updated_at timestamptz DEFAULT now()
+      external_ref text, canceled_by_action uuid, store text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now()
     );
     CREATE TABLE public.premium_grant_audit (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), admin_user_id uuid NOT NULL REFERENCES auth.users(id),
@@ -208,5 +212,58 @@ test('end preview counts exactly the distinct accounts changed by end', async ()
     const preview = await countWho(f.db, who, 'end');
     const result = await endFreePremium(admin, endInputSchema.parse({who,confirm:'END',reason:'Verify end preview'}), {db:f.db});
     assert.equal(preview.accounts, result.userCount);
+  } finally { await f.pg.close(); }
+});
+
+const lifetime = (userIds: string[]) => giveInputSchema.parse({ who: { kind: 'users', userIds }, length: { unit: 'lifetime' }, mode: 'extend', reason: 'Lifetime for a friend' });
+const everyone = { kind: 'everyone' } as const;
+
+test('lifetime has no end date in both environments, is recorded, skips paying accounts, and undo brings back the free time', async () => {
+  const f = await fixture();
+  try {
+    const result = await givePremium(admin, lifetime([ids.free, ids.promo, ids.paid]), { db: f.db });
+    assert.equal(result.userCount, 2); assert.equal(result.expiresAt, null);
+    const created = await f.rows('SELECT environment, expires_at FROM entitlement_grants WHERE external_ref LIKE $1', [`admin:${result.auditId}:%`]);
+    assert.equal(created.length, 4);
+    assert.ok(created.every(r => r.expires_at === null));
+    const [audit] = await f.rows('SELECT days, expires_at, details FROM premium_grant_audit WHERE id=$1', [result.auditId]);
+    assert.equal(audit.days, null); assert.equal(audit.expires_at, null);
+    assert.deepEqual((audit.details as { length: unknown }).length, { unit: 'lifetime' });
+    // Giving again, dated or lifetime, changes nothing, so it can never block undoing the lifetime.
+    assert.equal((await givePremium(admin, input([ids.promo]), { db: f.db })).userCount, 0);
+    assert.equal((await givePremium(admin, lifetime([ids.promo]), { db: f.db })).userCount, 0);
+    await undoAction(admin, result.auditId, 'Undo lifetime', { db: f.db });
+    assert.deepEqual(await activeRefs(f), ['fixture', 'fixture']);
+  } finally { await f.pg.close(); }
+});
+
+test('group and everyone actions never touch lifetime accounts, picking the person does', async () => {
+  const f = await fixture();
+  try {
+    await givePremium(admin, lifetime([ids.promo]), { db: f.db });
+    const before = await activeRefs(f);
+    const give = (mode: 'extend' | 'restart') => giveInputSchema.parse({ who: everyone, length: { unit: 'days', days: 3 }, mode, confirm: 'EVERYONE', reason: 'Everyone' });
+    for (const mode of ['extend', 'restart'] as const) assert.equal((await givePremium(admin, give(mode), { db: f.db })).userCount, 2);
+    await endFreePremium(admin, endInputSchema.parse({ who: everyone, confirm: 'END', reason: 'End everyone' }), { db: f.db });
+    await endFreePremium(admin, endInputSchema.parse({ who: { kind: 'group', plan: 'complimentary' }, reason: 'End the group' }), { db: f.db });
+    assert.deepEqual(await activeRefs(f), before);
+    assert.equal((await countWho(f.db, everyone, 'end')).accounts, 0);
+    assert.equal((await endFreePremium(admin, endUser('End this person'), { db: f.db })).userCount, 1);
+    assert.deepEqual(await activeRefs(f), []);
+  } finally { await f.pg.close(); }
+});
+
+test('a lifetime account reads as free Premium with no end, even beside a dated grant', async () => {
+  const f = await fixture();
+  try {
+    await f.pg.query("UPDATE entitlement_grants SET expires_at = now() + interval '1 day' WHERE user_id = $1", [ids.promo]);
+    assert.equal((await getOverview(f.db)).endingSoon, 1);
+    await givePremium(admin, lifetime([ids.promo]), { db: f.db });
+    const account = await getAccount(f.db, ids.promo);
+    assert.equal(account?.plan, 'complimentary'); assert.equal(account?.freeUntil, null);
+    const overview = await getOverview(f.db);
+    assert.equal(overview.onFreePremium, 1); assert.equal(overview.endingSoon, 0);
+    assert.deepEqual(await listEndingSoon(f.db), []);
+    assert.ok((await getEndingByDay(f.db)).every(d => d.ending === 0));
   } finally { await f.pg.close(); }
 });
