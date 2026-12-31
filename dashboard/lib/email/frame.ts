@@ -1,4 +1,4 @@
-import { EMAIL_COLORS as C, FONT_SANS, FOOTER, NUMBER_FONT_FACE, NUMBER_STYLE, SITE_URL, SUPPORT_EMAIL, type Locale } from './brand';
+import { BUTTON_STYLE, EMAIL_COLORS as C, FONT_SANS, FOOTER, SITE_URL, SUPPORT_EMAIL, type Locale } from './brand';
 
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -75,7 +75,7 @@ export function primaryButton(label: string, url: string, mode: Mode = 'flat') {
   const { fixed, palette } = colors(mode);
   return `<table ${table} width="100%"><tr><td align="center" style="padding:8px 0 26px">
 <table ${table}><tr><td class="cta" style="background-color:${palette.button};${fixed === 'aurora' ? `background-image:${auroraSweep};` : ''}border-radius:12px">
-<a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 26px;font:600 16px/22px ${FONT_SANS};text-decoration:none;color:${palette.label}">${escapeHtml(label)}</a>
+<a href="${escapeHtml(url)}" style="display:inline-block;${BUTTON_STYLE};text-decoration:none;color:${palette.label}">${escapeHtml(label)}</a>
 </td></tr></table></td></tr></table>`;
 }
 
@@ -98,7 +98,6 @@ export function messageFrame({ locale, ink, white, body, hidden = '', footer = '
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 ${EMAIL_COLOR_META}
-${body.includes(NUMBER_STYLE) ? NUMBER_FONT_FACE : ''}
 <style>:root{color-scheme:light dark;supported-color-schemes:light dark}${mobileStyles}${GMAIL_LOGO_CSS}
 ${fixed === 'aurora' ? 'u + .kallo-mail .cta{background-image:none!important}' : ''}
 @media (prefers-color-scheme:dark){${fixedLogo ? '' : darkLogo}

@@ -65,7 +65,7 @@ export function activationPreview(
   const body = `${paragraph(escapeHtml(greeting(locale, name)))}
 ${c.intro.map(paragraph).join('')}
 <p style="margin:28px 0 16px;text-align:center">${c.label}<br>
-<span class="number" style="display:inline-block;margin-top:4px;${NUMBER_STYLE};font-size:56px;line-height:60px;font-weight:400;color:inherit">${number}</span></p>
+<span class="number" style="display:inline-block;margin-top:4px;${NUMBER_STYLE};font-size:56px;line-height:60px;color:inherit">${number}</span></p>
 ${paragraph(c.draw)}
 <ol style="margin:0 0 16px;padding-left:24px">${c.steps.map(step => `<li style="margin:0 0 8px;padding-left:4px">${step}</li>`).join('')}</ol>
 ${paragraph(c.missions)}

@@ -45,10 +45,10 @@ export const COLOR_NAMES: Record<keyof typeof EMAIL_COLORS, string> = {
 
 export const FONT_SANS = "'Helvetica Neue',Helvetica,Arial,sans-serif";
 export const FONT_SERIF = "Georgia,'Times New Roman',serif";
-// Same Lora Regular file as the Flutter app. Gmail can drop @font-face,
-// so use system fallbacks that default to level figures even without CSS.
-export const NUMBER_FONT_FACE = `<!--[if !mso]><!--><style>@font-face{font-family:Lora;font-weight:400;font-style:normal;font-display:swap;src:url('https://fonts.gstatic.com/s/lora/v37/0QI6MX1D_JOuGQbT0gvTJPa787weuyJG.ttf') format('truetype')}</style><!--<![endif]-->`;
-export const NUMBER_STYLE = "font-family:Lora,Baskerville,'Times New Roman',Times,serif;font-variant-numeric:lining-nums tabular-nums";
+// Gmail strips web fonts, so numbers use the body stack.
+export const NUMBER_STYLE = `font-family:${FONT_SANS};font-variant-numeric:lining-nums tabular-nums;font-weight:500`;
+// Bold Helvetica on iOS draws Vietnamese letters unevenly, so buttons use the system font.
+export const BUTTON_STYLE = "padding:12px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:17px;line-height:24px;font-weight:600";
 
 /** Separate sections within the same card. */
 export const SECTION_BREAK = '<!-- section -->';
