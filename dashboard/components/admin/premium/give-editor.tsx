@@ -83,7 +83,8 @@ export function GiveEditor({ onSaved, onShowActivity }: { onSaved: () => void; o
   }
   const today = new Date().toISOString().slice(0, 10), lastDay = new Date(Date.now() + 365 * DAY).toISOString().slice(0, 10);
 
-  return <form onSubmit={submit} className="grid gap-8">
+  // Locked while saving: the reset afterwards must never wipe an edit made in the meantime.
+  return <form onSubmit={submit}><fieldset disabled={busy} className="grid min-w-0 gap-8">
     <div className="grid gap-2"><p className="text-sm">What</p><TextTabs label="What" value={action} onChange={v => edit(() => setAction(v))} items={[{ value: 'give', label: 'Give free Premium' }, { value: 'end', label: 'End free Premium' }]} /></div>
 
     <div className="grid gap-3">
@@ -122,5 +123,5 @@ export function GiveEditor({ onSaved, onShowActivity }: { onSaved: () => void; o
       {error && <p role="alert" className="text-sm text-foreground mark-bad">{error}</p>}
       {result && <p role="status" className="text-sm text-foreground mark-good">{result} <button type="button" className="underline" onClick={onShowActivity}>Undo it from Activity</button></p>}
     </div>
-  </form>;
+  </fieldset></form>;
 }
