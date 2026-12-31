@@ -59,12 +59,35 @@ and the existing bounded trace contract.
 
 ## Deploy
 
+Every database query on the Worker goes through the `HYPERDRIVE` binding
+(`lib/admin/db/client.ts`). The `kallo-admin-db` configuration points to the
+production Supabase session pooler on port 5432 and holds its own copy of the
+database password, so update it whenever that password changes. Keep query
+caching disabled so admins see changes immediately on refresh, and keep the
+origin connection limit at 5: the pooler has 15 slots and Kallo needs the rest.
+
+- `withAdminRead` is for reads: one read-only transaction with an eight-second
+  statement timeout.
+- `withAdminDb` is for writes, and for trace pages that wait on D1 or Cloud
+  Logging between queries. Hyperdrive takes the connection back after each query.
+
+Never run a plain `SET` through the production pooler. It stays on a connection
+Kallo shares; use `SET LOCAL` inside a transaction. `DATABASE_URL` is only used
+outside Workers (`next dev`, scripts and tests).
+
+The public `/api/health` endpoint only checks that the Worker responds.
+To check database access, verify that `/api/admin/status` returns
+`{"ok":true}` in a signed-in session and refresh both Overview and Premium.
+The deployment verifier runs these three requests concurrently for each
+Overview window.
+
 From `dashboard/`:
 
 ```sh
 npm ci
 npx wrangler whoami
 npm run typecheck
+npm run test:db
 npm run test:admin
 npm run test:metrics
 npm run test:ai-usage
@@ -153,7 +176,6 @@ protected file. Never put values into command arguments or commits.
 - `DASHBOARD_FOUNDER_USERNAME`, `DASHBOARD_FOUNDER_PASSWORD`
 - `DASHBOARD_REVIEWER_USERNAME`, `DASHBOARD_REVIEWER_PASSWORD`
 - `DASHBOARD_SESSION_SECRET`
-- `DATABASE_URL` (production Supabase pooler; URL-encode its password)
 - `ADMIN_EMAILS` or `DASHBOARD_ADMIN_EMAIL` (real audit identity)
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY`
 - `GOOGLE_MONITORING_CREDENTIALS` (existing read-only service-account JSON)

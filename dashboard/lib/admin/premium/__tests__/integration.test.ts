@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import type { AppDb } from '../../db/client';
+import { serve } from '../../db/__tests__/serve';
 import { givePremium } from '../grants/give';
 import { endFreePremium } from '../grants/end';
 import { undoAction } from '../activity/undo';
@@ -15,19 +14,6 @@ const ids = { admin: '00000000-0000-4000-8000-000000000001', free: '00000000-000
 const admin = { id: ids.admin, email: 'operator@example.test' };
 const day = 86400000;
 
-// The production code expects postgres-js execute() to return a row array.
-// Adapt only that driver shape; all SQL and transactions run in real Postgres
-// (PGlite), including constraints, RETURNING, dates, and rollback.
-function postgresJsShape(db: ReturnType<typeof drizzle>): AppDb {
-  return new Proxy(db, {
-    get(target, key) {
-      if (key === 'execute') return async (...args: unknown[]) => (await (target.execute as Function).apply(target, args)).rows;
-      if (key === 'transaction') return (fn: (tx: AppDb) => Promise<unknown>) => target.transaction(tx => fn(postgresJsShape(tx as unknown as ReturnType<typeof drizzle>)));
-      const value = Reflect.get(target, key);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  }) as unknown as AppDb;
-}
 async function fixture() {
   const pg = new PGlite();
   await pg.exec(`
@@ -63,7 +49,7 @@ async function fixture() {
   await grant(ids.promo, 'promo'); await grant(ids.promo, 'promo', 'sandbox');
   await grant(ids.paid, 'stripe'); await grant(ids.paid, 'promo');
   await grant(ids.store, 'apple', 'sandbox', 'billing_subscription');
-  const db = postgresJsShape(drizzle(pg));
+  const { db } = await serve(pg);
   const rows = async (query: string, params: unknown[] = []) => (await pg.query<Record<string, unknown>>(query, params)).rows;
   return { pg, db, now, rows };
 }

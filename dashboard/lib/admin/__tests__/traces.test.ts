@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { PgDialect } from 'drizzle-orm/pg-core';
-import type { SQL } from 'drizzle-orm';
-import type { AppDb } from '../db/client';
+import { serve } from '../db/__tests__/serve';
 import { traceFilters, listQuery, encodeCursor, decodeCursor, listTraces } from '../../traces/query';
 import { traceRequest, loadPostgresDetail } from '../../traces/postgres';
 import { loggingDetail, reassemble, loadLoggingDetail, loadLoggingPayload } from '../../traces/logging';
@@ -49,8 +47,8 @@ test('Logging normalizes summaries, stages, all attempts, gaps and partial captu
   assert.equal(loggingDetail(request,entries.slice(0,-1),1)!.completeness.truncated,true);
 });
 test('Postgres list and detail work before and after summary expansion with tied timestamp paging', async () => {
-  const pg = new PGlite(); const dialect = new PgDialect();const queries:string[]=[];
-  const db = { async execute(query: SQL) { const q = dialect.sqlToQuery(query);queries.push(q.sql); return (await pg.query(q.sql,q.params)).rows; } } as unknown as AppDb;
+  const pg = new PGlite(); const queries:string[]=[];
+  const { db } = await serve(pg, q => queries.push(q));
   try {
     await pg.exec(`
       CREATE TABLE pipeline_requests(id uuid,created_at timestamptz,status text,raw_input text,duration_ms int,error text);

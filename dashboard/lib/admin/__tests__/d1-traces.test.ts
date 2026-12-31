@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { PgDialect } from 'drizzle-orm/pg-core';
-import type { SQL } from 'drizzle-orm';
+import { serve } from '../db/__tests__/serve';
 import type { AppDb } from '../db/client';
 import { d1Entries, type TraceDb } from '../../traces/d1';
 import { loggingDetail } from '../../traces/logging';
@@ -105,8 +104,8 @@ test('bodies past the byte bound and unparsable lines report incomplete', async 
 });
 
 test('a D1 call payload shows its prompt template from Postgres', async () => {
-  const pg = new PGlite(); const dialect = new PgDialect();
-  const db = { async execute(query: SQL) { const q = dialect.sqlToQuery(query); return (await pg.query(q.sql, q.params)).rows; } } as unknown as AppDb;
+  const pg = new PGlite();
+  const { db } = await serve(pg);
   try {
     await pg.exec(`CREATE TABLE prompt_versions(id uuid, template_sample text); INSERT INTO prompt_versions VALUES ('${versionId}', 'synthetic template');`);
     const { entries } = await d1Entries(fakeD1(rows), id);

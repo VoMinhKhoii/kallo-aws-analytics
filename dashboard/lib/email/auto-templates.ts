@@ -1,6 +1,7 @@
 import 'server-only';
 import { sql } from 'drizzle-orm';
 import type { AppDb } from '@/lib/admin/db/client';
+import { postgresError } from '@/lib/admin/db/errors';
 import type { Locale } from './brand';
 import { EmailError, type ProviderId } from './input';
 import { sendAll } from './providers';
@@ -18,17 +19,9 @@ interface Raw {
 
 const iso = (v: string | Date | null) => v === null ? null : new Date(v).toISOString();
 
-function pgCode(error: unknown): string | null {
-  for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
-    const { code, severity } = e as { code?: unknown; severity?: unknown };
-    if (typeof code === 'string' && typeof severity === 'string') return code;
-  }
-  return null;
-}
-
 /** Postgres errors the founder can act on, as plain words. Anything else is rethrown. */
 export function explainAutoError(error: unknown): never {
-  const code = pgCode(error);
+  const code = postgresError(error)?.code;
   if (code === '42P01' || code === '42703') throw new EmailError(AUTO_TABLE_MISSING);
   if (code === '42501') throw new EmailError('The admin database user is not allowed to change public.email_templates. Kallo’s migration needs to grant it.');
   throw error;

@@ -1,21 +1,14 @@
 import 'server-only';
 import { sql } from 'drizzle-orm';
 import type { AppDb } from '@/lib/admin/db/client';
+import { postgresError } from '@/lib/admin/db/errors';
 import { LAUNCH_MISSING, PRIZE_RESULTS, type LaunchStatus, type LuckyHolder, type PrizeResult } from './shared';
 
 export class LaunchError extends Error {}
 
-function pgCode(error: unknown): string | null {
-  for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
-    const { code, severity } = e as { code?: unknown; severity?: unknown };
-    if (typeof code === 'string' && typeof severity === 'string') return code;
-  }
-  return null;
-}
-
 /** Missing launch tables, columns or functions become one plain message; anything else is rethrown. */
 export function explainLaunchError(error: unknown): never {
-  const code = pgCode(error);
+  const code = postgresError(error)?.code;
   if (code === '42P01' || code === '42703' || code === '42883') throw new LaunchError(LAUNCH_MISSING);
   throw error;
 }

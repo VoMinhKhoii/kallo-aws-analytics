@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { PgDialect } from 'drizzle-orm/pg-core';
-import type { SQL } from 'drizzle-orm';
-import type { AppDb } from '../db/client';
+import { serve } from '../db/__tests__/serve';
 import { loadOverview } from '../overview';
 test('overview uses durable reservations, complete UTC comparisons, honest error limits and rolling active users', async()=>{
-  const pg=new PGlite(), dialect=new PgDialect();
-  const db={async execute(query:SQL) {const q=dialect.sqlToQuery(query);return (await pg.query(q.sql,q.params)).rows;}} as unknown as AppDb;
+  const pg=new PGlite();
+  const { db } = await serve(pg);
   try {
     await pg.exec(`SET TIME ZONE 'Asia/Tokyo'; CREATE SCHEMA auth; CREATE SCHEMA analytics;
       CREATE TABLE auth.users(id uuid,created_at timestamptz);

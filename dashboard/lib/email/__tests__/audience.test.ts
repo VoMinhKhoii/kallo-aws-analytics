@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
+import { serve } from '../../admin/db/__tests__/serve';
 import type { AppDb } from '../../admin/db/client';
 import { resolveAudience, summarize } from '../audience';
 import { audienceSchema, type AudienceInput } from '../input';
@@ -31,8 +31,7 @@ async function fixture() {
       ('${id(1)}', 'premium', 'stripe', 'production', now() - interval '1 day', now() + interval '20 days', 'active'),
       ('${id(2)}', 'premium', 'promo', 'production', now() - interval '1 day', now() + interval '5 days', 'active');
   `);
-  const db = new Proxy(drizzle(pg), { get(t, k) { if (k === 'execute') return async (...a: unknown[]) => (await (t.execute as Function).apply(t, a)).rows; const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; } }) as unknown as AppDb;
-  return db;
+  return (await serve(pg)).db;
 }
 const group = (g: Partial<Extract<AudienceInput, { kind: 'group' }>>): AudienceInput => ({ kind: 'group', plan: 'any', activity: 'any', language: 'any', ...g });
 const emails = async (db: AppDb, a: AudienceInput) => (await resolveAudience(db, audienceSchema.parse(a))).map(r => r.email);

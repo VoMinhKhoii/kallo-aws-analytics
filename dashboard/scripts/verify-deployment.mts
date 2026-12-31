@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import https from 'node:https';
 import dns from 'node:dns/promises';
+import { hourRange } from '../lib/windows';
 
 // No production writes: only reads, login/logout, previews and invalid requests.
 if (fs.existsSync('.env.local')) for (const line of fs.readFileSync('.env.local','utf8').trim().split('\n')) {
@@ -32,7 +33,29 @@ assert.equal((await request('/api/admin/premium')).status,401);
 assert.equal((await request('/')).status,307);
 console.log('Anonymous access blocked; custom-domain TLS verified.');
 const founder = await login('FOUNDER');
-for (const path of ['/api/admin/status','/api/admin/overview?days=7','/api/admin/premium','/api/admin/records?kind=requests','/api/admin/records?kind=feedback']) {
+// Exercise the same overlapping, uncached reads that previously timed out.
+// Status returns HTTP 200 even when its database check fails.
+for (const window of ['24h','7d','30d']) {
+  const [status, overview, premium] = await Promise.all([
+    request('/api/admin/status', founder),
+    request('/api/admin/overview?refresh=1&w=' + window, founder),
+    request('/api/admin/premium', founder),
+  ]);
+  assert.equal(status.status, 200);
+  assert.equal(status.body.ok, true);
+  assert.equal(premium.status, 200);
+  assert.ok(premium.body.overview && Array.isArray(premium.body.activity));
+  assert.equal(overview.status, 200);
+  const buckets = window === '24h' ? hourRange(new Date().toISOString()).length : Number(window.slice(0,-1));
+  assert.equal(overview.body.mealsDaily.length, buckets);
+  const total = overview.body.mealsDaily.reduce((n: number,r: { analysed: number }) => n+r.analysed,0);
+  const meals = overview.body.kpis.meals.value;
+  // The oldest chart bucket starts on the hour, before the rolling KPI cutoff.
+  if (window === '24h') assert.ok(meals <= total && meals >= total - overview.body.mealsDaily[0].analysed);
+  else assert.equal(meals, total);
+  console.log('PASS database status, Premium and uncached Overview', window);
+}
+for (const path of ['/api/admin/records?kind=requests','/api/admin/records?kind=feedback']) {
   const r = await request(path,founder); assert.equal(r.status,200,path); assert.ok(!r.body.error); console.log('PASS',path);
 }
 const query = encodeURIComponent(process.env.ADMIN_EMAILS?.split(',')[0].trim() || 'kallo');
@@ -40,12 +63,6 @@ const search = await request('/api/admin/premium?search='+query,founder); assert
 const account = await request('/api/admin/premium?account='+search.body[0].id,founder); assert.equal(account.status,200); assert.ok(Array.isArray(account.body.grants));
 const preview = await request('/api/admin/premium',founder,{ action:'preview',input:{ kind:'users',userIds:[search.body[0].id] } });assert.equal(preview.status,200);assert.equal(typeof preview.body.accounts,'number');
 console.log('PASS account search, grants, and nonmutating preview.');
-for (const window of ['24h','7d','30d']) {
-  const overview = await request('/api/admin/overview?w='+window,founder);
-  assert.equal(overview.status,200);
-  assert.equal(overview.body.mealsDaily.length,window === '24h' ? 24 : Number(window.slice(0,-1)));
-  assert.equal(overview.body.kpis.meals.value,overview.body.mealsDaily.reduce((n: number,r: { analysed: number }) => n+r.analysed,0));
-}
 for (const kind of ['requests','feedback']) {
   const statuses = kind === 'requests' ? ['success','error','pending'] : ['open','triaged','resolved','wontfix'];
   for (const status of statuses) {

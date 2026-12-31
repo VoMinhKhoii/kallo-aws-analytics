@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import type { AppDb } from '../../db/client';
+import { serve } from '../../db/__tests__/serve';
 import { getPipelineComparison } from '../comparison';
 import {
   RolloutError,
@@ -29,28 +28,6 @@ const ids = {
   cam: '00000000-0000-4000-8000-000000000004',
 };
 const admin = { id: ids.admin, email: 'founder@kallo.fit' };
-
-function rowsShape(db: ReturnType<typeof drizzle>): AppDb {
-  return new Proxy(db, {
-    get(target, prop) {
-      if (prop === 'execute') {
-        return async (...args: unknown[]) =>
-          (await (target.execute as (...a: unknown[]) => Promise<{ rows: unknown[] }>).apply(
-            target,
-            args
-          )).rows;
-      }
-      if (prop === 'transaction') {
-        return (fn: (tx: AppDb) => Promise<unknown>) =>
-          target.transaction((tx) =>
-            fn(rowsShape(tx as unknown as ReturnType<typeof drizzle>))
-          );
-      }
-      const value = Reflect.get(target, prop);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  }) as unknown as AppDb;
-}
 
 const authSql = `
   CREATE SCHEMA auth;
@@ -135,7 +112,7 @@ async function createFixture(opts: { flags?: boolean; telemetry?: boolean } = {}
       (opts.flags !== false ? featureFlagsSql : '') +
       (opts.telemetry ? telemetrySql : '')
   );
-  return { pg, db: rowsShape(drizzle(pg)) };
+  return { pg, db: (await serve(pg)).db };
 }
 
 test('shared parsers and state descriptions handle edge cases cleanly', () => {

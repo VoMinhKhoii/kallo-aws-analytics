@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { authorizeRequest } from '@/lib/auth';
-import { connectAdminDb } from '@/lib/admin/db/client';
+import { withAdminDb, withAdminRead } from '@/lib/admin/db/client';
+import { logFailure } from '@/lib/admin/db/errors';
 import { getOperator } from '@/lib/admin/operator';
 import { getOverview, listEndingSoon } from '@/lib/admin/premium/accounts/overview';
 import { getEndingByDay, getPremiumTrend } from '@/lib/admin/premium/accounts/trend';
@@ -34,33 +35,41 @@ const actionSchema = z.discriminatedUnion('action', [
 export async function GET(request: Request) {
   const access = authorizeRequest(request, { role: 'founder' });
   if ('response' in access) return access.response;
-  const connection = connectAdminDb();
   try {
-    const url = new URL(request.url);
-    const query = url.searchParams.get('search');
+    const params = new URL(request.url).searchParams;
+    const query = params.get('search');
     if (query !== null) {
       const term = z.string().trim().min(2).max(100).parse(query);
-      return json(await searchAccounts(connection.db, term));
+      return json(await withAdminRead(db => searchAccounts(db, term)));
     }
-    const action = url.searchParams.get('activity');
-    if (action !== null) return json({ activity: await listActivity(connection.db, { action: z.enum(['grant','end','offer','undo']).parse(action), limit: 100 }) });
-    const id = url.searchParams.get('account');
-    if (id) return json(await getAccount(connection.db, z.string().uuid().parse(id)));
-    const [schema] = await connection.db.execute(sql`SELECT to_regclass('public.premium_settings')::text AS settings, to_regclass('public.premium_grant_audit')::text AS audit`);
-    if (!schema.settings || !schema.audit) return json({ error: 'The Premium migrations from Kallo PRs #414–415 have not been applied to the production database.', code: 'MIGRATIONS_REQUIRED' }, 503);
-    const overview = await getOverview(connection.db);
-    const offer = await getWelcomeOffer(connection.db);
-    const activity = await listActivity(connection.db);
-    const ending = await listEndingSoon(connection.db);
-    const trend = await getPremiumTrend(connection.db);
-    const endingByDay = await getEndingByDay(connection.db);
-    const launch = await getLaunchSettings(connection.db);
-    return json({ overview, offer, launch, activity, ending, trend, endingByDay });
+    const activityAction = params.get('activity');
+    if (activityAction !== null) {
+      const action = z.enum(['grant','end','offer','undo']).parse(activityAction);
+      return json({ activity: await withAdminRead(db => listActivity(db, { action, limit: 100 })) });
+    }
+    const account = params.get('account');
+    if (account) {
+      const id = z.string().uuid().parse(account);
+      return json(await withAdminRead(db => getAccount(db, id)));
+    }
+    const home = await withAdminRead(async db => {
+      const [schema] = await db.execute(sql`SELECT to_regclass('public.premium_settings')::text AS settings, to_regclass('public.premium_grant_audit')::text AS audit`);
+      if (!schema.settings || !schema.audit) return null;
+      const overview = await getOverview(db);
+      const offer = await getWelcomeOffer(db);
+      const activity = await listActivity(db);
+      const ending = await listEndingSoon(db);
+      const trend = await getPremiumTrend(db);
+      const endingByDay = await getEndingByDay(db);
+      const launch = await getLaunchSettings(db);
+      return { overview, offer, launch, activity, ending, trend, endingByDay };
+    });
+    return home ? json(home) : json({ error: 'The Premium migrations from Kallo PRs #414–415 have not been applied to the production database.', code: 'MIGRATIONS_REQUIRED' }, 503);
   } catch (error) {
     if (error instanceof z.ZodError) return json({ error: error.issues[0].message }, 400);
-    console.error('[admin/premium] Read failed');
+    logFailure('[admin/premium] Read', error);
     return json({ error: 'Premium data could not be loaded. Try refreshing.' }, 502);
-  } finally { await connection.close(); }
+  }
 }
 
 export async function POST(request: Request) {
@@ -72,22 +81,23 @@ export async function POST(request: Request) {
   let parsed: z.output<typeof actionSchema>;
   try { parsed = actionSchema.parse(JSON.parse(text)); }
   catch (error) { return json({ error: error instanceof z.ZodError ? error.issues[0].message : 'Invalid request.' }, 400); }
-  const connection = connectAdminDb();
   try {
-    const db = connection.db;
-    if (parsed.action === 'preview') return json(await countWho(db, parsed.input.who, parsed.input.operation));
-    const operator = await getOperator(db);
-    switch (parsed.action) {
-      case 'give': return json(await givePremium(operator, parsed.input, { db }));
-      case 'end': return json(await endFreePremium(operator, parsed.input, { db }));
-      case 'offer': await saveWelcomeOffer(operator, parsed.input, { db }); return json({ ok: true });
-      case 'launch': return json({ launch: await saveLaunchSettings(operator, parsed.input, { db }) });
-      case 'undo': return json(await undoAction(operator, parsed.input.id, parsed.input.reason, { db }));
-    }
+    if (parsed.action === 'preview') { const { who, operation } = parsed.input; return json(await withAdminRead(db => countWho(db, who, operation))); }
+    const write = parsed;
+    return await withAdminDb(async db => {
+      const operator = await getOperator(db);
+      switch (write.action) {
+        case 'give': return json(await givePremium(operator, write.input, { db }));
+        case 'end': return json(await endFreePremium(operator, write.input, { db }));
+        case 'offer': await saveWelcomeOffer(operator, write.input, { db }); return json({ ok: true });
+        case 'launch': return json({ launch: await saveLaunchSettings(operator, write.input, { db }) });
+        case 'undo': return json(await undoAction(operator, write.input.id, write.input.reason, { db }));
+      }
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     const safe = error instanceof LaunchError || /^(Pick a date|That action|Nothing to restore)/.test(message);
-    console.error('[admin/premium] Action failed');
+    if (!safe) logFailure(`[admin/premium] ${parsed.action}`, error);
     return json({ error: safe ? message : 'The action could not be completed. Refresh and try again.' }, safe ? 400 : 502);
-  } finally { await connection.close(); }
+  }
 }
