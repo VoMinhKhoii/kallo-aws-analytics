@@ -48,13 +48,13 @@ export function PeoplePicker({ picked, onPick }: { picked: Account[]; onPick: (a
     <input className={field} role="combobox" aria-label="Add a person" aria-autocomplete="list" aria-expanded={showing} aria-controls={id} aria-activedescendant={showing && rows?.[active] ? `${id}-${active}` : undefined}
       autoComplete="off" maxLength={100} placeholder="Type a name, email or handle" value={query}
       onChange={e => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={onKeyDown} />
-    {showing && <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-[5px] border border-input bg-popover py-1 shadow-lg">
+    {/* A press anywhere in the list keeps focus in the box, so it stays open. A search returns at most 8 people, so it never needs to scroll. */}
+    {showing && <div onMouseDown={e => e.preventDefault()} className="absolute inset-x-0 top-full z-20 mt-1 rounded-[5px] border border-input bg-popover py-1 shadow-lg">
       {error ? <p role="alert" className="px-3 py-2 text-sm mark-bad">{error}</p>
         : !rows ? <p className="px-3 py-2 text-sm text-muted-foreground">Searching…</p>
         : !rows.length && <p className="px-3 py-2 text-sm text-muted-foreground">Nobody matches “{term}”.</p>}
       <div id={id} role="listbox" aria-label="Matching people">{!error && rows?.map((row, i) => <div key={row.id} id={`${id}-${i}`} role="option" aria-selected={i === active} aria-disabled={blocked(row)}
-        // Keeps focus in the box, so the list does not close before the click lands.
-        onMouseDown={e => e.preventDefault()} onMouseEnter={() => { if (!blocked(row)) setActive(i); }} onClick={() => pick(row)}
+        onMouseEnter={() => { if (!blocked(row)) setActive(i); }} onClick={() => pick(row)}
         className="flex cursor-pointer items-center justify-between gap-4 px-3 py-2 text-sm aria-disabled:cursor-default aria-disabled:opacity-50 aria-selected:bg-secondary">
         <span className="min-w-0"><span className="block truncate">{row.name || row.email}</span>{row.name && <span className="block truncate text-xs text-muted-foreground">{row.email}</span>}</span>
         <span className="shrink-0 text-xs text-muted-foreground">{picked.some(p => p.id === row.id) ? 'Added' : row.plan === 'paying' ? 'Paying, can’t change' : planLabel(row)}</span>
