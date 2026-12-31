@@ -2,25 +2,22 @@
 import { useEffect, useState } from 'react';
 import { int } from '@/lib/ai-usage/format';
 import { TextTabs } from '@/components/shared/text-tabs';
+import type { ParsedGiveInput } from '@/lib/admin/premium/grants/grant-input';
+import { giveOutcome } from '@/lib/admin/premium/grants/outcome';
 import { PeoplePicker } from './people-picker';
-import { api, field, button, secondary, date, isLifetime, planLabel, type Account } from './shared';
+import { api, field, button, secondary, date, planLabel, type Account } from './shared';
 
 const DAY = 86400000;
 const PRESETS = ['7', '14', '30'];
 const LENGTHS = [...PRESETS.map(d => ({ value: d, label: `${d} days` })), { value: 'lifetime', label: 'Lifetime' }, { value: 'days', label: 'Other length' }, { value: 'until', label: 'Until a date' }];
 const people = (n: number) => `${int(n)} ${n === 1 ? 'person' : 'people'}`;
 
-type Length = { unit: 'days'; days: number } | { unit: 'until'; until: string } | { unit: 'lifetime' };
-
-/** What a give does to one picked account, or `changes: false` with the reason nothing happens. */
-function giveOutcome(a: Account, length: Length, replace: boolean): { changes: boolean; text: string } {
-  if (isLifetime(a) && (length.unit === 'lifetime' || !replace)) return { changes: false, text: 'Already lifetime, no change' };
-  if (length.unit === 'lifetime') return { changes: true, text: 'Lifetime Premium' };
-  const left = a.freeUntil && !replace ? Date.parse(a.freeUntil) : 0;
-  const end = length.unit === 'until' ? Date.parse(`${length.until}T23:59:59.999Z`) : Math.max(Date.now(), left) + length.days * DAY;
-  if (!Number.isFinite(end)) return { changes: true, text: '…' };
-  if (left >= end) return { changes: false, text: 'Already has longer, no change' };
-  return { changes: true, text: `Premium until ${date(new Date(end).toISOString())}` };
+/** The After line for one picked person, or the reason a give changes nothing for them. */
+function describeGive(a: Account, length: ParsedGiveInput['length'], replace: boolean): { changes: boolean; text: string } {
+  const outcome = giveOutcome(a, length, replace, Date.now());
+  if (outcome === 'already-lifetime') return { changes: false, text: 'Already lifetime, no change' };
+  if (outcome === 'already-longer') return { changes: false, text: 'Already has longer, no change' };
+  return { changes: true, text: outcome === 'lifetime' ? 'Lifetime Premium' : outcome ? `Premium until ${date(outcome.toISOString())}` : '…' };
 }
 
 /** Give or end free Premium. Picked people show what each will get; groups show a live count and ask once more. */
@@ -38,11 +35,11 @@ export function GiveEditor({ onSaved, onShowActivity }: { onSaved: () => void; o
   const giving = action === 'give';
   // Lifetime goes only to picked people, so a group falls back to the default length.
   const lengthChoice = choice === 'lifetime' && kind !== 'users' ? '14' : choice;
-  const length: Length = lengthChoice === 'lifetime' ? { unit: 'lifetime' } : lengthChoice === 'until' ? { unit: 'until', until } : { unit: 'days', days: Number(lengthChoice === 'days' ? days : lengthChoice) };
+  const length: ParsedGiveInput['length'] = lengthChoice === 'lifetime' ? { unit: 'lifetime' } : lengthChoice === 'until' ? { unit: 'until', until } : { unit: 'days', days: Number(lengthChoice === 'days' ? days : lengthChoice) };
   // Only worth asking when someone chosen may already have free time.
   const canReplace = giving && length.unit !== 'lifetime' && (kind === 'users' ? picked.some(a => a.plan === 'complimentary') : kind === 'everyone' || plan !== 'free');
   const replace = canReplace && replaceTime;
-  const outcomes = picked.map(account => ({ account, ...(giving ? giveOutcome(account, length, replace) : { changes: account.plan === 'complimentary', text: account.plan === 'complimentary' ? 'Free plan' : 'No free Premium to end' }) }));
+  const outcomes = picked.map(account => ({ account, ...(giving ? describeGive(account, length, replace) : { changes: account.plan === 'complimentary', text: account.plan === 'complimentary' ? 'Free plan' : 'No free Premium to end' }) }));
 
   const bulk = kind === 'group' ? { kind, plan: giving ? plan : 'complimentary', joinedFrom: from || undefined, joinedTo: to || undefined } : { kind: 'everyone' };
   const key = kind === 'users' ? '' : JSON.stringify({ who: bulk, operation: action });

@@ -21,12 +21,13 @@ async function fixture() {
   const pg = new PGlite();
   await pg.exec(`
     CREATE SCHEMA auth;
-    CREATE TABLE auth.users (id uuid PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, created_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE public.public_profiles (user_id uuid PRIMARY KEY, display_name text);
     CREATE TABLE public.entitlement_grants (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid REFERENCES auth.users(id),
       entitlement_key text, source text, environment text, product_id text,
       starts_at timestamptz, expires_at timestamptz, status text, will_renew boolean,
-      external_ref text, canceled_by_action uuid, updated_at timestamptz DEFAULT now()
+      external_ref text, canceled_by_action uuid, store text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now()
     );
     CREATE TABLE public.premium_grant_audit (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), admin_user_id uuid NOT NULL REFERENCES auth.users(id),
@@ -255,10 +256,7 @@ test('group and everyone actions never touch lifetime accounts, picking the pers
 test('a lifetime account reads as free Premium with no end, even beside a dated grant', async () => {
   const f = await fixture();
   try {
-    await f.pg.exec(`ALTER TABLE auth.users ADD COLUMN email text; UPDATE auth.users SET email = id || '@example.test';
-      ALTER TABLE entitlement_grants ADD COLUMN store text, ADD COLUMN created_at timestamptz DEFAULT now();
-      CREATE TABLE public_profiles (user_id uuid, display_name text);
-      UPDATE entitlement_grants SET expires_at = now() + interval '1 day' WHERE user_id = '${ids.promo}';`);
+    await f.pg.query("UPDATE entitlement_grants SET expires_at = now() + interval '1 day' WHERE user_id = $1", [ids.promo]);
     assert.equal((await getOverview(f.db)).endingSoon, 1);
     await givePremium(admin, lifetime([ids.promo]), { db: f.db });
     const account = await getAccount(f.db, ids.promo);

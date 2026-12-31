@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { api, field, secondary, date, isLifetime, planLabel, type Account } from './shared';
+import { isLifetime } from '@/lib/admin/premium/grants/outcome';
+import { api, field, secondary, date, planLabel, type Account } from './shared';
 import { QuickActions } from './quick-actions';
 
 export function AccountSearch({ selected, onSelect, detail = false, initialAccount, onChanged }: { selected: Account[]; onSelect: (account: Account) => void; detail?: boolean; initialAccount?: string; onChanged?: () => void }) {
